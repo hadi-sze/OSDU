@@ -9,8 +9,8 @@ export const DrawerTrigger=Primitive.Trigger
 export const DrawerClose=Primitive.Close
 export const DrawerTitle=Primitive.Title
 export const DrawerDescription=Primitive.Description
-export function DrawerContent({children,...props}:Primitive.Popup.Props) {
- return <Primitive.Portal><Primitive.Backdrop className="osdu-drawer-overlay"/><Primitive.Viewport className="osdu-drawer-viewport"><Primitive.Popup {...props} className="osdu-drawer-popup"><Primitive.Content className="osdu-drawer-content">{children}</Primitive.Content></Primitive.Popup></Primitive.Viewport></Primitive.Portal>
+export function DrawerContent({children,className,...props}:Primitive.Popup.Props) {
+ return <Primitive.Portal><Primitive.Backdrop className="osdu-drawer-overlay"/><Primitive.Viewport className="osdu-drawer-viewport"><Primitive.Popup {...props} className={state => ['osdu-drawer-popup', typeof className === 'function' ? className(state) : className].filter(Boolean).join(' ')}><Primitive.Content className="osdu-drawer-content">{children}</Primitive.Content></Primitive.Popup></Primitive.Viewport></Primitive.Portal>
 }
 export function DrawerHeader(props:ComponentProps<'div'>){return <div {...props}/>}
 export function DrawerFooter(props:ComponentProps<'div'>){return <div {...props}/>}

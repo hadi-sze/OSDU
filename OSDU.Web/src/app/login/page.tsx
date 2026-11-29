@@ -54,7 +54,7 @@ function ColorSchemeToggle(props: IconButtonProps) {
       }}
       {...other}
     >
-      {mode === 'light' ? <DarkModeRoundedIcon /> : <LightModeRoundedIcon />}
+      {mounted && mode === 'light' ? <DarkModeRoundedIcon /> : <LightModeRoundedIcon />}
     </IconButton>
   );
 }

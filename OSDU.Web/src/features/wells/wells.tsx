@@ -11,17 +11,10 @@ import RestartIcon from '@mui/icons-material/Refresh'
 import ColumnsIcon from '@mui/icons-material/ViewColumn'
 import DownloadIcon from '@mui/icons-material/Download'
 import FilterIcon from '@mui/icons-material/FilterAltOutlined'
-import { useGetWellLookupsQuery, assetsApi } from '@/lib/store'
+import { useGetWellLookupsQuery, assetsApi, type WellRow } from '@/lib/store'
 import FormLoading from '@/components/loading-ui/form-loading'
 import RecordEditor, { type RecordAction } from '@/features/master-data/record-editor'
 
-type WellRow = { wellId: number; wellAliasName: string | null; fieldId: number | null; wellOwner: string | null; maxTvd: number | null; wellName: string; uwi: string; fieldName: string | null; operator: string | null; wellClass: string | null; spudDate: string | null; isActive: boolean }
-type WellPage = { rows: WellRow[]; total: number; page: number; size: number; counts: { all: number; active: number; inactive: number } }
-const api = assetsApi.injectEndpoints({ endpoints: b => ({
-    wellPage: b.query<WellPage, { page: number; size: number; search: string; status: string; sort: string; desc: boolean }>({
-        query: params => ({ url: 'wells/page', params }), providesTags: ['Well'],
-    }),
-}) })
 const columns = [
     ['wellName', 'Well'], ['fieldName', 'Field'], ['wellAliasName', 'Well Alias Name'],
     ['fieldId', 'Field Identifier'], ['remark', 'Remark'], ['uwi', 'UWI'], ['wellOwner', 'Well Owner'],
@@ -59,7 +52,7 @@ export default function Wells() {
         const timer = setTimeout(() => setParams(p => p.search === search.trim() ? p : { ...p, search: search.trim(), page: 0 }), 250)
         return () => clearTimeout(timer)
     }, [search])
-    const { data, error, isFetching, refetch } = api.useWellPageQuery(params)
+    const { data, error, isFetching, refetch } = assetsApi.useWellPageQuery(params)
     const [action, setAction] = useState<RecordAction & { table?: string }>()
     const [menu, setMenu] = useState<{ anchor: HTMLElement; row: WellRow }>()
     const [parentWell, setParentWell] = useState<RecordAction>()

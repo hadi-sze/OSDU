@@ -6,7 +6,8 @@ import { assetsApi } from '@/lib/store'
 import { Alert, Button, Dialog, DialogActions, DialogTitle, Stack, Typography } from '@mui/material'
 import { Alert as JoyAlert, Autocomplete, Box, Button as JoyButton, Checkbox, FormControl, FormLabel, Input, Stack as JoyStack, Textarea } from '@mui/joy'
 import { CssVarsProvider } from '@mui/joy/styles'
-import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from '@/components/ui/drawer'
+import { Drawer, DrawerContent, DrawerDescription, DrawerTitle, DrawerHeader, DrawerFooter } from '@/components/ui/drawer'
+import { X } from 'lucide-react'
 import { OrbitRing } from '@/components/loading-ui/orbit-ring'
 import OrgUnitTypeGrid from '@/features/master-data/org-unit-type-grid'
 import { joyTheme } from '@/theme/theme'
@@ -53,6 +54,8 @@ export default function WellRecords({ title, table }: { title: string; table: st
     const [error, setError] = useState('')
     const [success, setSuccess] = useState(false)
     const [values, setValues] = useState<Values>()
+    const [drawerOpen, setDrawerOpen] = useState(false)
+    const wellboreDrawer = table === 'wellbores'
     const [pending, setPending] = useState<(() => void) | null>(null)
     const dirty = !!values && !!data && JSON.stringify(values) !== JSON.stringify(initialValues(data.fields))
 
@@ -93,10 +96,15 @@ export default function WellRecords({ title, table }: { title: string; table: st
         }
     }, [dirty, saving])
 
+    function finishClose() {
+        if (wellboreDrawer) setDrawerOpen(false)
+        else setValues(undefined)
+    }
+
     function close() {
         if (saving) return
-        if (dirty) setPending(() => () => setValues(undefined))
-        else setValues(undefined)
+        if (dirty) setPending(() => finishClose)
+        else finishClose()
     }
 
     function setValue(key: string, value: string | boolean) {
@@ -138,7 +146,7 @@ export default function WellRecords({ title, table }: { title: string; table: st
                 throw new Error(result?.message || 'Unable to save the record.')
             }
             if (table === 'wellbores') dispatch(assetsApi.util.invalidateTags(['Wellbore']))
-            setValues(undefined)
+            finishClose()
             setSuccess(true)
             await load()
         } catch (failure) {
@@ -173,6 +181,7 @@ export default function WellRecords({ title, table }: { title: string; table: st
                 setError('')
                 setSuccess(false)
                 setValues(initialValues(data.fields))
+                setDrawerOpen(true)
                 void load()
             }}>Add record</Button>
         </Stack>
@@ -180,16 +189,24 @@ export default function WellRecords({ title, table }: { title: string; table: st
         {loadError && <Alert severity="error" action={<Button onClick={() => void load()}>Retry</Button>}>{loadError}</Alert>}
         <OrgUnitTypeGrid recordTable={table} onRecordChange={()=>void load()} rows={rows} loading={loading || saving} idKey={data?.idKey}
             nameKey={columns[1]?.key ?? data?.idKey} entityLabel={title} customColumns={columns} />
-        <Drawer swipeDirection="right" open={!!values} onOpenChange={open => { if (!open) close() }}>
-            <DrawerContent>
+        <Drawer swipeDirection="right" open={wellboreDrawer ? drawerOpen : !!values} onOpenChange={open => { if (!open) close() }}
+            onOpenChangeComplete={open => { if (!open && wellboreDrawer) setValues(undefined) }}>
+            <DrawerContent className={wellboreDrawer ? 'osdu-wellbore-drawer' : undefined}>
                 <CssVarsProvider theme={joyTheme}>
                     {data && values && <Box component="form" onSubmit={save}
                         sx={{ height: '100%', display: 'flex', flexDirection: 'column', bgcolor: 'background.surface' }}>
-                        <Box sx={{ px: 3, py: 2, borderBottom: 1, borderColor: 'divider' }}>
-                            <DrawerTitle>Add {title}</DrawerTitle>
-                        </Box>
+                        <DrawerHeader className={wellboreDrawer ? 'wellbore-drawer-header' : undefined}>
+                            <Box sx={wellboreDrawer ? {} : { px: 3, py: 2, borderBottom: 1, borderColor: 'divider' }}>
+                                <DrawerTitle>Add {title}</DrawerTitle>
+                                {wellboreDrawer && <>
+                                    <DrawerDescription>Enter wellbore details and select its related well. Required fields are marked.</DrawerDescription>
+                                    <JoyButton aria-label="Close wellbore drawer" variant="plain" color="neutral" disabled={saving} onClick={close}
+                                        sx={{ position: 'absolute', right: 16, top: 18, minWidth: 32, p: 0.5 }}><X size={18} /></JoyButton>
+                                </>}
+                            </Box>
+                        </DrawerHeader>
                         <JoyStack spacing={2} sx={{ flex: 1, minHeight: 0, overflowY: 'auto', p: 3 }}>
-                            <DrawerDescription>Enter record details. The ID and audit fields are assigned automatically.</DrawerDescription>
+                            {!wellboreDrawer && <DrawerDescription>Enter record details. The ID and audit fields are assigned automatically.</DrawerDescription>}
                             {error && <JoyAlert color="danger">{error}</JoyAlert>}
                             {loadError && <JoyAlert color="danger">{loadError}</JoyAlert>}
                             {data.fields.map(field => {
@@ -218,12 +235,14 @@ export default function WellRecords({ title, table }: { title: string; table: st
                                 </FormControl>
                             })}
                         </JoyStack>
-                        <JoyStack direction="row" spacing={1} sx={{ justifyContent: 'flex-end', p: 2, borderTop: 1, borderColor: 'divider' }}>
-                            <JoyButton variant="plain" disabled={saving} onClick={close}>Cancel</JoyButton>
+                        <DrawerFooter className={wellboreDrawer ? 'wellbore-drawer-footer' : undefined}>
+                        <JoyStack direction="row" spacing={1} sx={wellboreDrawer ? {} : { justifyContent: 'flex-end', p: 2, borderTop: 1, borderColor: 'divider' }}>
+                            <JoyButton variant={wellboreDrawer ? 'outlined' : 'plain'} color={wellboreDrawer ? 'neutral' : 'primary'} disabled={saving} onClick={close}>Cancel</JoyButton>
                             <JoyButton variant="solid" type="submit" disabled={!canSave}>
                                 {saving ? <OrbitRing className="size-5" /> : 'Save record'}
                             </JoyButton>
                         </JoyStack>
+                        </DrawerFooter>
                     </Box>}
                 </CssVarsProvider>
             </DrawerContent>

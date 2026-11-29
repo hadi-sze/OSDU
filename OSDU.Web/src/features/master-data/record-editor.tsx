@@ -12,6 +12,13 @@ import { Eye, Pencil, Trash2 } from 'lucide-react'
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from '@/components/ui/drawer'
 import { OrbitRing } from '@/components/loading-ui/orbit-ring'
 import { joyTheme } from '@/theme/theme'
+import Sheet from '@mui/joy/Sheet'
+import JoyDialogTitle from '@mui/joy/DialogTitle'
+import ModalClose from '@mui/joy/ModalClose'
+import JoyModal from '@mui/joy/Modal'
+import JoyModalDialog from '@mui/joy/ModalDialog'
+import JoyDialogActions from '@mui/joy/DialogActions'
+import WellRecordDrawer from '@/features/wells/well-record-drawer'
 
 const recordApi = assetsApi.enhanceEndpoints({ addTagTypes: ['EditableRecord', 'RecordReferences'] }).injectEndpoints({
     endpoints: builder => ({
@@ -249,19 +256,17 @@ export default function RecordEditor({ table, action, onClose, onChanged, onRela
         </DialogActions>
     </Dialog>
 
-    return <>
-        <Drawer open={drawerOpen} swipeDirection="right"
-            onOpenChange={open => { if (!open) close() }}
-            onOpenChangeComplete={open => { if (!open) onClose() }}>
-            <DrawerContent>
-                <CssVarsProvider theme={joyTheme}>
-                    <Box component="form" noValidate onSubmit={event => { event.preventDefault(); void persist() }}
-                        sx={{ height: '100%', display: 'flex', flexDirection: 'column', bgcolor: 'background.surface' }}>
-                        <Box sx={{ px: 3, py: 2, borderBottom: 1, borderColor: 'divider' }}>
-                            <DrawerTitle>{creating ? 'Add' : readonly ? 'View' : 'Edit'} {action.name}</DrawerTitle>
+    const wellDrawer = table === 'well-master'
+    const title = <>{creating ? 'Add' : readonly ? 'View' : 'Edit'} {action.name}</>
+    const form = <Sheet component="form" noValidate onSubmit={event => { event.preventDefault(); void persist() }}
+                        sx={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', bgcolor: 'background.surface',
+                            borderRadius: wellDrawer ? { xs: 0, sm: 'md' } : 0, overflow: 'hidden', boxShadow: wellDrawer ? 'lg' : 'none' }}>
+                        <Box sx={{ position: 'relative', px: 3, py: 2, pr: wellDrawer ? 7 : 3, borderBottom: 1, borderColor: 'divider' }}>
+                            {wellDrawer ? <><JoyDialogTitle>{title}</JoyDialogTitle><ModalClose aria-label="Close well drawer" disabled={saving} onClick={close} /></> : <DrawerTitle>{title}</DrawerTitle>}
                         </Box>
                         <JoyStack spacing={2} sx={{ flex: 1, minHeight: 0, overflowY: 'auto', p: 3 }}>
-                            <DrawerDescription>{creating ? 'Enter the well details. Required fields are marked.' : 'Record ID ' + action.id}</DrawerDescription>
+                            {wellDrawer ? <Box sx={{ color: 'text.secondary', fontSize: 'sm' }}>{creating ? 'Enter the well details. Required fields are marked.' : 'Record ID ' + action.id}</Box>
+                                : <DrawerDescription>{creating ? 'Enter the well details. Required fields are marked.' : 'Record ID ' + action.id}</DrawerDescription>}
                             {loading && <FormLoading />}
                             {!detail && query.isError && <JoyAlert color="danger">Unable to load the form. <JoyButton onClick={() => query.refetch()}>Retry</JoyButton></JoyAlert>}
                             {error && <JoyAlert color="danger">{error}</JoyAlert>}
@@ -325,22 +330,35 @@ export default function RecordEditor({ table, action, onClose, onChanged, onRela
                                 </Box>
                             </Box>)}
                         </JoyStack>
-                        <JoyStack direction="row" spacing={1} sx={{ justifyContent: 'flex-end', p: 2, borderTop: 1, borderColor: 'divider' }}>
-                            <JoyButton disabled={saving} onClick={close}>{readonly ? 'Close' : 'Cancel'}</JoyButton>
+                        <JoyStack direction="row" spacing={1} sx={{ justifyContent: 'space-between', flexShrink: 0, p: 2, borderTop: 1, borderColor: 'divider' }}>
+                            <JoyButton variant="outlined" color="neutral" disabled={saving} onClick={close}>{readonly ? 'Close' : 'Cancel'}</JoyButton>
                             {!readonly && <JoyButton variant="solid" type="submit" disabled={saving || !detail || (!creating && !dirty)}>
                                 {saving ? <><OrbitRing className="size-4" /> Saving…</> : creating ? 'Save well' : 'Save changes'}
                             </JoyButton>}
                         </JoyStack>
-                    </Box>
-                </CssVarsProvider>
-            </DrawerContent>
-        </Drawer>
-        <Dialog open={!!discard} onClose={() => setDiscard(null)}>
+                    </Sheet>
+
+    return <>
+        {wellDrawer ? <WellRecordDrawer open={drawerOpen} onClose={close} onExited={onClose}>{form}</WellRecordDrawer>
+            : <Drawer open={drawerOpen} swipeDirection="right"
+                onOpenChange={open => { if (!open) close() }}
+                onOpenChangeComplete={open => { if (!open) onClose() }}>
+                <DrawerContent><CssVarsProvider theme={joyTheme}>{form}</CssVarsProvider></DrawerContent>
+            </Drawer>}
+        {wellDrawer ? <CssVarsProvider theme={joyTheme}><JoyModal open={!!discard} onClose={() => setDiscard(null)}>
+            <JoyModalDialog role="alertdialog" aria-labelledby="well-discard-title">
+                <JoyDialogTitle id="well-discard-title">Discard unsaved changes?</JoyDialogTitle>
+                <JoyDialogActions>
+                    <JoyButton variant="solid" onClick={() => setDiscard(null)}>Keep editing</JoyButton>
+                    <JoyButton variant="outlined" color="danger" onClick={() => { const next = discard; setDiscard(null); next?.() }}>Discard</JoyButton>
+                </JoyDialogActions>
+            </JoyModalDialog>
+        </JoyModal></CssVarsProvider> : <Dialog open={!!discard} onClose={() => setDiscard(null)}>
             <DialogTitle>Discard unsaved changes?</DialogTitle>
             <DialogActions>
                 <Button onClick={() => setDiscard(null)}>Keep editing</Button>
                 <Button color="error" onClick={() => { const next = discard; setDiscard(null); next?.() }}>Discard</Button>
             </DialogActions>
-        </Dialog>
+        </Dialog>}
     </>
 }
