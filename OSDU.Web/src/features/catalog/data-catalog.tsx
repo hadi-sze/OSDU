@@ -308,12 +308,12 @@ export default function DataCatalog() {
                     transition: `opacity ${filterMotion}, transform ${filterMotion}`,
                     '@container (min-width: 740px)': { mt: 0, transform: mapOpen ? 'none' : 'translateX(24px)' },
                     '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }}>
-                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', p: 1.5 }}><MapPin size={17} /><Typography variant="subtitle2">Map</Typography>
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', p: 1.5 }}><MapPin size={17} /><Typography variant="subtitle2" sx={{ flexGrow: 1 }}>Location map</Typography>
                     <Button size="small" sx={{ ml: 'auto' }} aria-expanded={mapExpanded}
                         onClick={() => setMapExpanded(expanded => !expanded)}>{mapExpanded ? 'Restore split view' : 'Expand map'}</Button>
                 </Stack>
                 {map.isError && <Alert severity="warning" action={<Button onClick={() => map.refetch()}>Retry</Button>}>Map locations unavailable.</Alert>}
-                {mapVisible ? <CatalogMap points={points} selected={selected} onSelect={showMarkerRow} /> :
+                {mapVisible ? <CatalogMap points={points} selected={selected} onSelect={showMarkerRow} onDetails={setDetail} /> :
                     <Box sx={{ height: 380 }} />}
                 <Typography variant="caption" color="text.secondary" role="status" sx={{ display: 'block', p: 1.5 }}>
                     {map.isFetching ? 'Updating map locations…' : map.data &&

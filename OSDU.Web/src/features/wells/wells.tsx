@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { IconButton, Menu, MenuItem, Accordion, AccordionSummary, AccordionDetails, Alert, Box, Button, Chip, LinearProgress, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow, TableSortLabel, Checkbox, TextField, Typography } from '@mui/material'
 import SearchIcon from '@mui/icons-material/Search'
-import { Divider, InputAdornment, Tooltip } from '@mui/material'
+import { Divider, InputAdornment, Tabs, Tab, Tooltip } from '@mui/material'
 import MoreVertIcon from '@mui/icons-material/MoreVert'
 import AddIcon from '@mui/icons-material/Add'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
@@ -40,7 +40,7 @@ export default function Wells() {
     const [draft, setDraft] = useState(initialFilters)
     const [params, setParams] = useState({ ...initialFilters, page: 0, size: 10, search: '', sort: 'wellName', desc: false })
     const [columnMenu, setColumnMenu] = useState<HTMLElement | null>(null)
-    const [hidden, setHidden] = useState<string[]>(['wellClass', 'isActive'])
+    const [hidden, setHidden] = useState<string[]>(['fieldId', 'remark', 'wellAliasName', 'wellClass'])
     const visible = columns.filter(([key]) => !hidden.includes(key))
     const { data: lookups, isError: lookupError, refetch: retryLookups } = useGetWellLookupsQuery()
     function reset() {
@@ -108,7 +108,7 @@ export default function Wells() {
                 </AccordionSummary>
                 <AccordionDetails>
                     {lookupError && <Alert severity="error" action={<Button onClick={retryLookups}>Retry</Button>}>Unable to load filter options.</Alert>}
-                    <Box component="form" onSubmit={e => { e.preventDefault(); setParams(p => ({ ...p, ...draft, page: 0 })) }} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2,1fr)', lg: 'repeat(4,1fr)' }, gap: 2 }}>
+                    <Box component="form" onSubmit={e => { e.preventDefault(); setParams(p => ({ ...p, ...draft, page: 0 })) }} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2,1fr)', md: 'repeat(4,1fr)' }, gap: 1 }}>
                         {choices('fieldId', 'Field', lookups?.fieldId ?? [], 'All fields')}
                         {choices('classId', 'Well Class', lookups?.currentClassId ?? [], 'All classes')}
                         {choices('profileId', 'Well Profile', lookups?.rWellProfileId ?? [], 'All profiles')}
@@ -140,16 +140,29 @@ export default function Wells() {
                     setTimeout(() => URL.revokeObjectURL(link.href), 1000)
                 }}><DownloadIcon /></IconButton>
             </Stack>
+            <Tabs value={params.status} aria-label="Filter records by status" variant="scrollable" scrollButtons="auto"
+                sx={{ px: 1, minHeight: 40, '& .MuiTab-root': { minHeight: 40, textTransform: 'none' } }}
+                onChange={(_, status: string) => {
+                    setDraft(previous => ({ ...previous, status }))
+                    setParams(previous => ({ ...previous, status, page: 0 }))
+                }}>
+                {(['', 'Active', 'Inactive'] as const).map(status => {
+                    const count = data?.counts[status === 'Active' ? 'active' : status === 'Inactive' ? 'inactive' : 'all']
+                    return <Tab key={status} value={status} label={status || 'All wells'}
+                        icon={count === undefined ? undefined : <Chip component="span" size="small" label={count} sx={{ height: 20 }} />}
+                        iconPosition="end" />
+                })}
+            </Tabs>
             <Divider />
             <Box sx={{ height: 3 }}>{isFetching && data && <LinearProgress aria-label="Refreshing wells" />}</Box>
             {!data && isFetching ? <FormLoading label="Loading wells…" /> : <>
                 <TableContainer sx={{ maxHeight: '65vh' }}><Table stickyHeader size="small" aria-label="Wells" sx={{ minWidth: Math.max(480, visible.length * 110), '& th': { whiteSpace: 'nowrap', bgcolor: 'background.default', fontWeight: 600 }, '& td': { py: 1.25 }, '& td:first-of-type': { fontWeight: 550 } }}>
                     <TableHead><TableRow>{visible.map(([key,label]) => <TableCell key={key} sortDirection={params.sort === key ? params.desc ? 'desc' : 'asc' : false}>
                         {key === 'remark' ? label : <TableSortLabel active={params.sort === key} direction={params.sort === key && params.desc ? 'desc' : 'asc'} onClick={() => setParams(p => ({ ...p, page: 0, sort: key, desc: p.sort === key && !p.desc }))}>{label}</TableSortLabel>}
-                    </TableCell>)}<TableCell align="right">Actions</TableCell></TableRow></TableHead>
+                    </TableCell>)}<TableCell align="right" sx={{ position: 'sticky', right: 0, zIndex: 3 }}>Actions</TableCell></TableRow></TableHead>
                     <TableBody>{rows.map(row => <TableRow hover key={row.wellId}>
-                        {visible.map(([key]) => <TableCell key={key}>{key === 'wellName' ? <Button size="small" sx={{ justifyContent: 'flex-start', textTransform: 'none', textAlign: 'left', px: 0 }} onClick={() => openWell(row, 'view')}>{row.wellName}</Button> : display(row,key) || '—'}</TableCell>)}
-                        <TableCell align="right"><IconButton aria-label={'Actions for ' + row.wellName} onClick={e => setMenu({ anchor: e.currentTarget, row })}><MoreVertIcon /></IconButton></TableCell>
+                        {visible.map(([key]) => <TableCell key={key}>{key === 'wellName' ? <Button size="small" sx={{ justifyContent: 'flex-start', textTransform: 'none', textAlign: 'left', px: 0 }} onClick={() => openWell(row, 'view')}>{row.wellName}</Button> : key === 'isActive' ? <Chip size="small" variant="outlined" color={row.isActive ? 'success' : 'default'} label={display(row, key)} /> : display(row,key) || '—' }</TableCell>)}
+                        <TableCell align="right" sx={{ position: 'sticky', right: 0, bgcolor: 'background.paper', borderLeft: 1, borderLeftColor: 'divider' }}><IconButton aria-label={'Actions for ' + row.wellName} onClick={e => setMenu({ anchor: e.currentTarget, row })}><MoreVertIcon /></IconButton></TableCell>
                     </TableRow>)}{!rows.length && !error && !isFetching && <TableRow><TableCell colSpan={visible.length + 1} align="center" sx={{ py: 5 }}>{data?.counts.all ? <Stack sx={{ alignItems: 'center' }} spacing={1}>No wells match your filters.
                             <Button onClick={reset}>Clear filters</Button>
                         </Stack> : <Stack sx={{ alignItems: 'center' }} spacing={1}>No wells yet.<Button onClick={addWell}>Add your first well</Button></Stack>}</TableCell></TableRow>}</TableBody>
@@ -159,15 +172,15 @@ export default function Wells() {
             </>}
         </Paper>
          
-        {/* <Menu open={!!menu} anchorEl={menu?.anchor} onClose={() => setMenu(undefined)}>
+        <Menu open={!!menu} anchorEl={menu?.anchor} onClose={() => setMenu(undefined)}>
             {(['view', 'edit', 'delete'] as const).map(mode => <MenuItem key={mode} onClick={() => { if (menu) openWell(menu.row, mode) }}>{mode[0].toUpperCase() + mode.slice(1)}</MenuItem>)}
         </Menu>
-        <Accordion disableGutters elevation={0} sx={{ border: 1, borderColor: 'divider', borderRadius: 1 }}>
+        {/* <Accordion disableGutters elevation={0} sx={{ border: 1, borderColor: 'divider', borderRadius: 1 }}>
             <AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography component="h2">About wells</Typography></AccordionSummary>
             <AccordionDetails>A well is the location on the surface of the earth or sea bed where the drill bit is planned to penetrate or does penetrate the earth to establish or rework a well. The well will be the same with Well Origin in PPDM.</AccordionDetails>
         </Accordion>
+        */}
         {action && <RecordEditor key={(action.table ?? 'well-master') + ':' + action.mode + ':' + action.id} table={action.table ?? 'well-master'} action={action} onClose={() => { setAction(parentWell); setParentWell(undefined) }} onChanged={() => setSaved(true)} onRelated={(table, id, name) => { setParentWell(action); setAction({ table, id, name, mode: 'view' }) }} />}
-    */}
    
    </Stack>
 }
