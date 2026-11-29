@@ -86,7 +86,7 @@ export default function Wells() {
                     {data.counts.active} active &middot; {data.counts.inactive} inactive
                 </Typography>}
             </Box>
-            <Button variant="contained" disableElevation startIcon={<AddIcon />} onClick={addWell}>Add well</Button>
+            <Button size="small" variant="contained" disableElevation startIcon={<AddIcon />} onClick={addWell}>Add well</Button>
         </Stack>
         {saved && <Alert severity="success" onClose={() => setSaved(false)}>Well changes saved.</Alert>}
         {error && <Alert severity="error" action={<Button onClick={() => refetch()}>Retry</Button>}>Unable to refresh wells. Any previously loaded records remain below.</Alert>}
