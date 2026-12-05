@@ -1,0 +1,53 @@
+.osdu-map-cluster {
+    width: 34px;
+    height: 34px;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: #254560;
+    border: 3px solid white;
+    color: white;
+    font-weight: 700;
+    box-shadow: 0 0 0 5px #25456024, 0 3px 8px #0003;
+}
+.osdu-catalog-map .maplibregl-map {
+    background: #e8edef;
+    font-family: inherit;
+}
+.osdu-map-point-label {
+    position: absolute;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%);
+    background: white;
+    color: #172554;
+    border: 1px solid #e4e4e7;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px #0001;
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 5px 10px;
+    font-weight: 500;
+}
+.osdu-catalog-map .maplibregl-ctrl-attrib {
+    max-width: 100%;
+    font-size: 10px;
+    background: #ffffffdd;
+}
+.osdu-map-point {
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 3px solid white;
+    border-radius: 50%;
+    background: var(--marker-color);
+    box-shadow: 0 2px 6px #0005;
+    cursor: pointer;
+}
+.osdu-map-point[aria-pressed=true] { box-shadow: 0 0 0 6px #0369a13b; }
+.osdu-map-point:focus-visible, .osdu-map-cluster:focus-visible { outline: 3px solid #172554; outline-offset: 4px; }
+.osdu-map-record-list { max-height: 220px; overflow-y: auto; }
+.osdu-map-record-list button { display: block; padding: 8px; background: white; color: #172554; border: 0; cursor: pointer; }

@@ -222,7 +222,7 @@ export default function WellRecords({ title, table }: { title: string; table: st
                                             isOptionEqualToValue={(a, b) => a.id === b.id}
                                             value={options.find(option => String(option.id) === values[field.key]) ?? null}
                                             onChange={(_, option) => select(field, option)}
-                                            slotProps={{ listbox: { sx: { zIndex: 1400 } } }}
+                                            slotProps={{ listbox: { disablePortal: wellboreDrawer, sx: { zIndex: 1400 } } }}
                                             noOptionsText="No matching records. Add a record in the related table first."
                                         /> : field.key === 'remark' ? <Textarea disabled={saving} minRows={3}
                                             value={String(values[field.key])} onChange={event => setValue(field.key, event.target.value)}

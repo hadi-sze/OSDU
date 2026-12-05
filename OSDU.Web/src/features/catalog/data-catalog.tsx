@@ -4,7 +4,7 @@ import { assetsApi } from '@/lib/store'
 import { catalogKey, filterKeys, type CatalogFilters, type CatalogIdentity, type CatalogRow } from '@/lib/catalog-types'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Accordion, AccordionDetails, AccordionSummary, Alert, Autocomplete, Box, Button, Checkbox, Chip, Drawer, FormControlLabel, LinearProgress, Paper, Stack, Tab, Tabs, Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow, TableSortLabel, TextField, Typography } from '@mui/material'
-import { ChevronDown, Filter, Globe, MapPin, Factory, Layers, Drill } from 'lucide-react'
+import { ChevronDown, Filter, Globe, Factory, Layers, Drill } from 'lucide-react'
 import { OrbitRing } from '@/components/loading-ui/orbit-ring'
 
 const CatalogMap = dynamic(() => import('@/features/catalog/catalog-map'), {
@@ -308,19 +308,13 @@ export default function DataCatalog() {
                     transition: `opacity ${filterMotion}, transform ${filterMotion}`,
                     '@container (min-width: 740px)': { mt: 0, transform: mapOpen ? 'none' : 'translateX(24px)' },
                     '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }}>
-                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', p: 1.5 }}><MapPin size={17} /><Typography variant="subtitle2" sx={{ flexGrow: 1 }}>Location map</Typography>
-                    <Button size="small" sx={{ ml: 'auto' }} aria-expanded={mapExpanded}
-                        onClick={() => setMapExpanded(expanded => !expanded)}>{mapExpanded ? 'Restore split view' : 'Expand map'}</Button>
-                </Stack>
                 {map.isError && <Alert severity="warning" action={<Button onClick={() => map.refetch()}>Retry</Button>}>Map locations unavailable.</Alert>}
-                {mapVisible ? <CatalogMap points={points} selected={selected} onSelect={showMarkerRow} onDetails={setDetail} /> :
-                    <Box sx={{ height: 380 }} />}
-                <Typography variant="caption" color="text.secondary" role="status" sx={{ display: 'block', p: 1.5 }}>
-                    {map.isFetching ? 'Updating map locations…' : map.data &&
-                        `${map.data.mapped} of ${map.data.total} matching records have map locations.`}
-                    {map.data && map.data.mapped > map.data.points.length &&
-                        ` Showing the first ${map.data.points.length.toLocaleString()} markers. Narrow the filters to see more.`}
-                </Typography>
+                {mapVisible ? <CatalogMap points={points} selected={selected} onSelect={showMarkerRow} onDetails={setDetail}
+                    expanded={mapExpanded} onExpand={() => setMapExpanded(expanded => !expanded)}
+                    status={map.isFetching ? 'Updating map locations…' : map.data ?
+                        `${map.data.mapped} of ${map.data.total} records have locations.` +
+                        (map.data.mapped > map.data.points.length ? ` Showing ${map.data.points.length} markers. Narrow the filters to see more.` : '') : 'No mapped locations'} /> :
+                    <Box sx={{ height: 500 }} />}
             </Paper>
                 </Box>
             </Box>

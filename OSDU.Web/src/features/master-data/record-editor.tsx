@@ -21,6 +21,7 @@ import JoyDialogActions from '@mui/joy/DialogActions'
 import WellRecordDrawer from '@/features/wells/well-record-drawer'
 
 const recordApi = assetsApi.enhanceEndpoints({ addTagTypes: ['EditableRecord', 'RecordReferences'] }).injectEndpoints({
+    overrideExisting: process.env.NODE_ENV === 'development',
     endpoints: builder => ({
         wellReference: builder.query<Option[], string>({
             query: key => 'wells/references/' + key,
@@ -123,7 +124,7 @@ export default function RecordEditor({ table, action, onClose, onChanged, onRela
     const loading = action.mode !== 'delete' && !detail && !query.isError
     const [error, setError] = useState('')
     const [discard, setDiscard] = useState<(() => void) | null>(null)
-    const [drawerOpen, setDrawerOpen] = useState(false)
+    const [drawerOpen, setDrawerOpen] = useState(table !== 'well-master' && action.mode !== 'delete')
 
     useEffect(() => {
         if (action.mode !== 'delete') setDrawerOpen(true)
@@ -318,7 +319,7 @@ export default function RecordEditor({ table, action, onClose, onChanged, onRela
                                             isOptionEqualToValue={(a, b) => a.id === b.id}
                                             value={options.find(option => String(option.id) === value) ?? null}
                                             onChange={(_, option) => select(field, option)}
-                                            slotProps={{ listbox: { sx: { zIndex: 1400 } } }}
+                                            slotProps={{ listbox: { disablePortal: wellboreDrawer, sx: { zIndex: 1400 } } }}
                                         /> : field.key === 'remark' || (field.maxLength ?? 0) >= 1000 ? <Textarea
                                             disabled={saving} readOnly={readonly || copied} minRows={3}
                                             value={String(value ?? '')} onChange={event => setValue(field.key, event.target.value)}
