@@ -117,8 +117,8 @@ export default function Wells() {
 
 
         <Paper variant="outlined" sx={{ overflow: 'hidden', minWidth: 0, borderRadius: 2 }} aria-busy={isFetching}>
-            <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.75, px: 2, py: 1 }}>
-                <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 650 }}>Well records</Typography>
+            <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.5, px: 2, py: 0.5 }}>
+                <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 550 }}>Well records</Typography>
                 {data && <Chip size="small" variant="outlined" label={data.total} />}
                 <Box sx={{ flexGrow: 1 }} />
                 <Tooltip title="Refresh wells"><IconButton aria-label="Refresh wells" onClick={refetch}><RestartIcon fontSize="small" /></IconButton></Tooltip>
@@ -174,7 +174,8 @@ export default function Wells() {
             <AccordionDetails>A well is the location on the surface of the earth or sea bed where the drill bit is planned to penetrate or does penetrate the earth to establish or rework a well. The well will be the same with Well Origin in PPDM.</AccordionDetails>
         </Accordion>
         */}
-        {action && <RecordEditor key={(action.table ?? 'well-master') + ':' + action.mode + ':' + action.id} table={action.table ?? 'well-master'} action={action} onClose={() => { setAction(parentWell); setParentWell(undefined) }} onChanged={() => setSaved(true)} onRelated={(table, id, name) => { setParentWell(action); setAction({ table, id, name, mode: 'view' }) }} />}
+        {action && <RecordEditor key={(action.table ?? 'well-master') + ':' + action.mode + ':' + action.id} 
+        table={action.table ?? 'well-master'} action={action} onClose={() => { setAction(parentWell); setParentWell(undefined) }} onChanged={() => setSaved(true)} onRelated={(table, id, name) => { setParentWell(action); setAction({ table, id, name, mode: 'view' }) }} />}
 
     </Stack>
 }
