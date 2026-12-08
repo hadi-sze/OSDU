@@ -8,7 +8,7 @@ import { assetsApi } from '@/lib/store'
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton } from '@mui/material'
 import { Stack as JoyStack, Button as JoyButton, Alert as JoyAlert, Autocomplete, Box, Checkbox, FormControl, FormHelperText, FormLabel, Input, Textarea } from '@mui/joy'
 import { CssVarsProvider } from '@mui/joy/styles'
-import { Eye, Pencil, Trash2, X } from 'lucide-react'
+import { Eye, Pencil, Trash2 } from 'lucide-react'
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle, DrawerHeader, DrawerFooter } from '@/components/ui/drawer'
 import { OrbitRing } from '@/components/loading-ui/orbit-ring'
 import { joyTheme } from '@/theme/theme'
@@ -20,7 +20,7 @@ import JoyModalDialog from '@mui/joy/ModalDialog'
 import JoyDialogActions from '@mui/joy/DialogActions'
 import WellRecordDrawer from '@/features/wells/well-record-drawer'
 
-const recordApi = assetsApi.enhanceEndpoints({ addTagTypes: ['EditableRecord', 'RecordReferences'] }).injectEndpoints({
+export const recordApi = assetsApi.enhanceEndpoints({ addTagTypes: ['EditableRecord', 'RecordReferences'] }).injectEndpoints({
     overrideExisting: process.env.NODE_ENV === 'development',
     endpoints: builder => ({
         wellReference: builder.query<Option[], string>({
@@ -35,11 +35,18 @@ const recordApi = assetsApi.enhanceEndpoints({ addTagTypes: ['EditableRecord', '
             ],
             keepUnusedDataFor: 300,
         }),
-        changeRecord: builder.mutation<unknown, { path: string; removing: boolean; changes: Record<string, unknown> }>({
-            query: ({ path, removing, changes }) => ({
-                url: path, method: removing ? 'DELETE' : 'PATCH', body: removing ? undefined : changes,
+        wellboreList: builder.query<WellboreList, void>({
+            query: () => 'well-records/wellbores',
+            providesTags: ['Wellbore', 'Well', 'Field', 'Crs', 'RecordReferences'],
+        }),
+        changeRecord: builder.mutation<unknown, { path: string; removing: boolean; creating?: boolean; changes: Record<string, unknown> }>({
+            query: ({ path, removing, creating, changes }) => ({
+                url: path, method: removing ? 'DELETE' : creating ? 'POST' : 'PATCH', body: removing ? undefined : changes,
             }),
-            invalidatesTags: (_data, error, { path }) => error ? [] : [{ type: 'EditableRecord', id: path }, 'RecordReferences'],
+            invalidatesTags: (_data, error, { path }) => error ? [] : [
+                { type: 'EditableRecord', id: path }, 'RecordReferences',
+                ...(path === 'well-records/wellbores' || path.startsWith('well-records/wellbores/') ? ['Wellbore' as const] : []),
+            ],
         }),
     }),
 })
@@ -62,6 +69,8 @@ type Option = { id: number; label: string; copyValue: string | null }
 type Field = { key: string; label: string; kind: string; required: boolean; maxLength: number | null; copyTo: string | null }
 type RelatedRecord = { id: number; name: string }
 type Detail = { related?: { wellbores: RelatedRecord[]; completions: RelatedRecord[] }; record: Record<string, unknown>; fields: Field[]; lookups: Record<string, Option[]> }
+type WellboreList = Pick<Detail, 'fields' | 'lookups'> & { rows: Record<string, unknown>[] }
+const wellboreDefaults = { isActive: true }
 type Value = string | boolean | null
 export type RecordAction = { mode: 'view' | 'edit' | 'delete' | 'create'; id: number; name: string }
 
@@ -69,7 +78,7 @@ const coordinateLimits: Record<string, number> = {
     xCoordinate: 90, yCoordinate: 180, bottomHoleXLon: 180, bottomHoleYLat: 90,
 }
 
-function wellFieldError(field: Field, value: Value | undefined, badInput: boolean) {
+function wellFieldError(field: Field, value: Value | undefined, badInput: boolean, checkGeographicCoordinates: boolean) {
     const text = String(value ?? '').trim()
     if (badInput) return field.kind === 'date' ? 'Enter a valid date.' : 'Enter a valid number.'
     if (!text) return field.required ? field.label + ' is required.' : ''
@@ -89,7 +98,7 @@ function wellFieldError(field: Field, value: Value | undefined, badInput: boolea
         }
         if (field.kind === 'lookup' && (!Number.isSafeInteger(number) || number <= 0)) return 'Select a valid option.'
         const limit = coordinateLimits[field.key]
-        if (limit && Math.abs(number) > limit) return 'Enter a coordinate between −' + limit + ' and ' + limit + '.'
+        if (checkGeographicCoordinates && limit && Math.abs(number) > limit) return 'Enter a coordinate between −' + limit + ' and ' + limit + '.'
     }
     return ''
 }
@@ -100,6 +109,12 @@ function formValues(detail: Detail) {
         return [field.key, typeof value === 'boolean' || value == null
             ? value ?? null : field.kind === 'date' ? String(value).slice(0, 10) : String(value)]
     })) as Record<string, Value>
+}
+
+function findRecordInput(key: string) {
+    const element = document.getElementById('record-field-' + key)
+    if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) return element
+    return element?.querySelector<HTMLInputElement | HTMLTextAreaElement>('input, textarea')
 }
 
 function WellReferenceInput({ field, value, disabled, onSelect }: {
@@ -142,8 +157,16 @@ export default function RecordEditor({ table, action, onClose, onChanged, onRela
     table: string; action: RecordAction; onClose: () => void; onChanged: () => void; onRelated?: (table: string, id: number, name: string) => void
 }) {
     const creating = action.mode === 'create'
+    const wellbore = table === 'wellbores'
+    const wellDrawer = table === 'well-master' || wellbore
+    const creatingWellbore = creating && wellbore
     const path = creating ? 'wells/form' : 'well-records/' + table + '/' + action.id
-    const query = recordApi.useRecordDetailQuery(path, { skip: action.mode === 'delete', refetchOnMountOrArgChange: creating ? 300 : 30 })
+    const record = recordApi.useRecordDetailQuery(path, { skip: action.mode === 'delete' || creatingWellbore, refetchOnMountOrArgChange: creating ? 300 : 30 })
+    const template = recordApi.useWellboreListQuery(undefined, { skip: !creatingWellbore })
+    const query = creatingWellbore ? template : record
+    const source = useMemo(() => creatingWellbore
+        ? template.currentData && { ...template.currentData, record: wellboreDefaults }
+        : record.currentData, [creatingWellbore, template.currentData, record.currentData])
     const [mutate, { isLoading: updating }] = recordApi.useChangeRecordMutation()
     const [createWell, { isLoading: adding }] = assetsApi.useCreateWellMutation()
     const saving = updating || adding
@@ -153,7 +176,7 @@ export default function RecordEditor({ table, action, onClose, onChanged, onRela
     const loading = action.mode !== 'delete' && !detail && !query.isError
     const [error, setError] = useState('')
     const [discard, setDiscard] = useState<(() => void) | null>(null)
-    const [drawerOpen, setDrawerOpen] = useState(table !== 'well-master' && action.mode !== 'delete')
+    const [drawerOpen, setDrawerOpen] = useState(!wellDrawer && action.mode !== 'delete')
 
     useEffect(() => {
         if (action.mode !== 'delete') setDrawerOpen(true)
@@ -165,8 +188,13 @@ export default function RecordEditor({ table, action, onClose, onChanged, onRela
     const [focusKey, setFocusKey] = useState('')
     const groups = useMemo(() => {
         const fields = detail?.fields ?? []
-        if (table !== 'well-master') return [{ label: '', fields }]
-        const sections = [
+        if (!wellDrawer) return [{ label: '', fields }]
+        const sections = wellbore ? [
+            { label: 'Identification', keys: ['wellboreName', 'wellboreUwi', 'wellboreNumber', 'wellId', 'wellUwi', 'parentWellboreId', 'parentWellboreUwi', 'isActive'] },
+            { label: 'Location', keys: ['fieldId', 'fieldName', 'xCoordinate', 'yCoordinate', 'crsId', 'crsName', 'bhXCoordinate', 'bhYCoordinate', 'bhCrsId', 'bhCrsName'] },
+            { label: 'Lifecycle dates', keys: ['spudDate', 'spudDateTz', 'rTimezoneId', 'completionDate'] },
+            { label: 'Depth and measurements', keys: ['drillTd', 'plugbackDepth', 'kickOffDepth', 'formationAtTd', 'depthDatumId', 'depthDatum', 'depthDatumElev', 'kbElev', 'groundElev', 'derrickFloorElev', 'waterDepth'] },
+        ] : [
             { label: 'Identification', keys: ['wellName', 'uwi', 'wellAliasName', 'wellOwner', 'offshoreInd', 'isActive'] },
             { label: 'Location', keys: ['fieldId', 'fieldName', 'xCoordinate', 'yCoordinate', 'crsId', 'crsName', 'bottomHoleXLon', 'bottomHoleYLat'] },
             { label: 'Lifecycle dates', keys: ['spudDate', 'spudDateTz', 'rTimezoneId', 'completionDate', 'productionStartDate', 'abandonmentDate', 'expiryDate'] },
@@ -177,23 +205,23 @@ export default function RecordEditor({ table, action, onClose, onChanged, onRela
             ...sections.map(section => ({ label: section.label, fields: section.keys.flatMap(key => fields.filter(field => field.key === key)) })),
             { label: 'Operations and references', fields: fields.filter(field => !assigned.has(field.key)) },
         ].filter(section => section.fields.length)
-    }, [detail, table])
+    }, [detail, wellDrawer, wellbore])
 
     useEffect(() => {
         if (!focusKey) return
-        const field = document.getElementById('record-field-' + focusKey)
+        const field = findRecordInput(focusKey)
         const section = field?.closest('details')
         if (section) section.open = true
-        field?.querySelector<HTMLElement>('input, textarea')?.focus()
+        field?.focus()
         setFocusKey('')
     }, [focusKey])
 
     useEffect(() => {
-        if (!detail && query.currentData) {
-            setDetail(query.currentData)
-            setValues(formValues(query.currentData))
+        if (!detail && source) {
+            setDetail(source)
+            setValues(formValues(source))
         }
-    }, [detail, query.currentData])
+    }, [detail, source])
 
     useEffect(() => {
         const navigate = (event: Event) => {
@@ -240,9 +268,9 @@ export default function RecordEditor({ table, action, onClose, onChanged, onRela
         if (saving || (!removing && (!detail || readonly || (!creating && !dirty)))) return
         if (!removing && detail) {
             const invalid = groups.flatMap(group => group.fields.flatMap(field => {
-                const input = document.getElementById('record-field-' + field.key)?.querySelector('input')
-                const message = table === 'well-master'
-                    ? wellFieldError(field, values[field.key], input?.validity.badInput ?? false)
+                const input = findRecordInput(field.key)
+                const message = wellDrawer
+                    ? wellFieldError(field, values[field.key], input?.validity.badInput ?? false, !wellbore)
                     : field.required && !String(values[field.key] ?? '').trim() ? field.label + ' is required.' : ''
                 return message ? [[field.key, message] as const] : []
             }))
@@ -260,9 +288,9 @@ export default function RecordEditor({ table, action, onClose, onChanged, onRela
         }) ?? [])
         setError('')
         try {
-            if (creating) await createWell(changes).unwrap()
-            else await mutate({ path, removing, changes }).unwrap()
-            const tags = { 'well-master': 'Well', wellbores: 'Wellbore', 'field-records': 'Field',
+            if (creating && !creatingWellbore) await createWell(changes).unwrap()
+            else await mutate({ path: creatingWellbore ? 'well-records/wellbores' : path, creating: creatingWellbore, removing, changes }).unwrap()
+            const tags = { 'well-master': 'Well', 'field-records': 'Field',
                 facilities: 'Facility', 'coordinate-reference-systems': 'Crs' } as const
             const tag = tags[table as keyof typeof tags]
             if (tag && !creating) dispatch(assetsApi.util.invalidateTags([tag]))
@@ -292,26 +320,19 @@ export default function RecordEditor({ table, action, onClose, onChanged, onRela
         </DialogActions>
     </Dialog>
 
-    const wellDrawer = table === 'well-master'
-    const wellboreDrawer = table === 'wellbores'
     const title = <>{creating ? 'Add' : readonly ? 'View' : 'Edit'} {action.name}</>
     const form = <Sheet component="form" noValidate onSubmit={event => { event.preventDefault(); void persist() }}
                         sx={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', bgcolor: 'background.surface',
                             borderRadius: wellDrawer ? { xs: 0, sm: 'md' } : 0, overflow: 'hidden', boxShadow: wellDrawer ? 'lg' : 'none' }}>
-                        <DrawerHeader className={wellboreDrawer ? 'wellbore-drawer-header' : undefined}>
-                        <Box sx={wellboreDrawer ? {} : { position: 'relative', px: 3, py: 2, pr: wellDrawer ? 7 : 3, borderBottom: 1, borderColor: 'divider' }}>
-                            {wellDrawer ? <><JoyDialogTitle>{title}</JoyDialogTitle><ModalClose aria-label="Close well drawer" disabled={saving} onClick={close} /></> : <DrawerTitle>{title}</DrawerTitle>}
-                            {wellboreDrawer && <>
-                                <DrawerDescription>Review {action.name} and its related records. Record ID {action.id}.</DrawerDescription>
-                                <JoyButton aria-label="Close wellbore drawer" variant="plain" color="neutral" disabled={saving} onClick={close}
-                                    sx={{ position: 'absolute', right: 16, top: 18, minWidth: 32, p: 0.5 }}><X size={18} /></JoyButton>
-                            </>}
+                        <DrawerHeader>
+                        <Box sx={{ position: 'relative', px: 3, py: 2, pr: wellDrawer ? 7 : 3, borderBottom: 1, borderColor: 'divider' }}>
+                            {wellDrawer ? <><JoyDialogTitle>{title}</JoyDialogTitle><ModalClose aria-label={wellbore ? 'Close wellbore drawer' : 'Close well drawer'} disabled={saving} onClick={close} /></> : <DrawerTitle>{title}</DrawerTitle>}
                         </Box>
                         </DrawerHeader>
                         <JoyStack spacing={wellDrawer ? 0 : 2} sx={{ flex: 1, minHeight: 0, overflowY: 'auto',
                             px: wellDrawer ? { xs: 2, sm: 3 } : 3, py: wellDrawer ? 2 : 3 }}>
-                            {wellDrawer ? <Box sx={{ color: 'text.secondary', fontSize: 'sm' }}>{creating ? 'Enter the well details. Required fields are marked.' : 'Record ID ' + action.id}</Box>
-                                : !wellboreDrawer && <DrawerDescription>{creating ? 'Enter the well details. Required fields are marked.' : 'Record ID ' + action.id}</DrawerDescription>}
+                            {wellDrawer ? <Box sx={{ color: 'text.secondary', fontSize: 'sm' }}>{creating ? 'Required fields are marked.' : 'Record ID ' + action.id}</Box>
+                                : <DrawerDescription>Record ID {action.id}</DrawerDescription>}
                             {loading && <FormLoading />}
                             {!detail && query.isError && <JoyAlert color="danger">Unable to load the form. <JoyButton onClick={() => query.refetch()}>Retry</JoyButton></JoyAlert>}
                             {error && <JoyAlert color="danger">{error}</JoyAlert>}
@@ -340,9 +361,9 @@ export default function RecordEditor({ table, action, onClose, onChanged, onRela
                                 {group.label && <Box component="summary" sx={{ cursor: 'pointer', fontWeight: 600,
                                     fontSize: wellDrawer ? 'md' : undefined }}>{group.label}{group.fields.some(field => fieldErrors[field.key]) && <Box component="span" sx={{ ml: 1, color: 'danger.plainColor' }}>· Check inputs</Box>}</Box>}
                                 <Box sx={{ mt: group.label ? 2 : 0, display: 'grid', gap: 2,
-                                    gridTemplateColumns: table === 'well-master' ? { xs: 'minmax(0,1fr)', sm: 'repeat(2,minmax(0,1fr))' } : 'minmax(0,1fr)' }}>
+                                    gridTemplateColumns: wellDrawer ? { xs: 'minmax(0,1fr)', sm: 'repeat(2,minmax(0,1fr))' } : 'minmax(0,1fr)' }}>
                             {group.fields.map(field => {
-                                const options = (query.currentData ?? detail)?.lookups[field.key] ?? []
+                                const options = (source ?? detail)?.lookups[field.key] ?? []
                                 const value = values[field.key]
                                 const copied = detail?.fields.some(source => source.copyTo === field.key && values[source.key])
                                 const multiline = field.key === 'remark' || (field.maxLength ?? 0) >= 1000
@@ -360,7 +381,7 @@ export default function RecordEditor({ table, action, onClose, onChanged, onRela
                                             isOptionEqualToValue={(a, b) => a.id === b.id}
                                             value={options.find(option => String(option.id) === value) ?? null}
                                             onChange={(_, option) => select(field, option)}
-                                            slotProps={{ listbox: { disablePortal: wellboreDrawer, sx: { zIndex: 1400 } } }}
+                                            slotProps={{ listbox: { sx: { zIndex: 1400 } } }}
                                         /> : multiline ? <Textarea
                                             disabled={saving} readOnly={readonly || copied} minRows={3}
                                             value={String(value ?? '')} onChange={event => setValue(field.key, event.target.value)}
@@ -371,7 +392,7 @@ export default function RecordEditor({ table, action, onClose, onChanged, onRela
                                                 slotProps={{ input: { maxLength: field.maxLength ?? undefined,
                                                     onBlur: wellDrawer && !readonly ? event => {
                                                         const input = event.currentTarget
-                                                        const message = wellFieldError(field, input.value, input.validity.badInput)
+                                                        const message = wellFieldError(field, input.value, input.validity.badInput, !wellbore)
                                                         setFieldErrors(current => ({ ...current, [field.key]: message }))
                                                     } : undefined,
                                                     step: field.kind === 'integer' ? 1 : field.kind === 'decimal' ? 'any' : undefined } }} />}
@@ -385,11 +406,11 @@ export default function RecordEditor({ table, action, onClose, onChanged, onRela
                                 </Box>
                             </Box>)}
                         </JoyStack>
-                        <DrawerFooter className={wellboreDrawer ? 'wellbore-drawer-footer' : undefined}>
-                        <JoyStack direction="row" spacing={1} sx={wellboreDrawer ? {} : { justifyContent: wellDrawer ? 'flex-end' : 'space-between', flexShrink: 0, p: 2, borderTop: 1, borderColor: 'divider' }}>
+                        <DrawerFooter>
+                        <JoyStack direction="row" spacing={1} sx={{ justifyContent: wellDrawer ? 'flex-end' : 'space-between', flexShrink: 0, p: 2, borderTop: 1, borderColor: 'divider' }}>
                             <JoyButton variant="outlined" color="neutral" disabled={saving} onClick={close}>{readonly ? 'Close' : 'Cancel'}</JoyButton>
                             {!readonly && <JoyButton variant="solid" type="submit" disabled={saving || !detail || (!creating && !dirty)}>
-                                {saving ? <><OrbitRing className="size-4" /> Saving…</> : creating ? 'Save well' : 'Save changes'}
+                                {saving ? <><OrbitRing className="size-4" /> Saving…</> : creating ? 'Save ' + (wellbore ? 'wellbore' : 'well') : 'Save changes'}
                             </JoyButton>}
                         </JoyStack>
                         </DrawerFooter>
@@ -400,7 +421,7 @@ export default function RecordEditor({ table, action, onClose, onChanged, onRela
             : <Drawer open={drawerOpen} swipeDirection="right"
                 onOpenChange={open => { if (!open) close() }}
                 onOpenChangeComplete={open => { if (!open) onClose() }}>
-                <DrawerContent className={wellboreDrawer ? 'osdu-wellbore-drawer' : undefined}><CssVarsProvider theme={joyTheme}>{form}</CssVarsProvider></DrawerContent>
+                <DrawerContent><CssVarsProvider theme={joyTheme}>{form}</CssVarsProvider></DrawerContent>
             </Drawer>}
         {wellDrawer ? <CssVarsProvider theme={joyTheme}><JoyModal open={!!discard} onClose={() => setDiscard(null)}>
             <JoyModalDialog role="alertdialog" aria-labelledby="well-discard-title">
