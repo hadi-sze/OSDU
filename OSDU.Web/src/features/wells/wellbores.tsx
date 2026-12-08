@@ -22,7 +22,7 @@ const filterFields = [
 ] as const
 
 export default function Wellbores() {
-    const { data, isFetching, isError, refetch } = recordApi.useWellboreListQuery()
+    const { data, isFetching, isError, refetch } = recordApi.useRecordListQuery('wellbores')
     const [draft, setDraft] = useState(emptyFilters)
     const [filters, setFilters] = useState(emptyFilters)
     const [action, setAction] = useState<RecordAction>()

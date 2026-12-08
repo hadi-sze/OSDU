@@ -38,9 +38,17 @@ const propertyGroups = [
 ]
 
 function CatalogProperties({ data }: { data: Detail }) {
+    const referenceIds: Record<string, string> = { crsName: 'crsId', wellClass: 'currentClassId', wellProfile: 'rWellProfileId' }
+    const pairedIds = new Set(Object.entries(referenceIds)
+        .filter(([name]) => data[name] != null && data[name] !== '').map(([, id]) => id))
+    const geographic = /^(wgs\s*84|epsg:\s*4326)$/i.test(String(data.crsName ?? '').trim())
+    const labels: Record<string, string> = {
+        offshoreInd: 'Environment', crsName: 'Coordinate reference system', faultedInd: 'Faulted',
+        xCoordinate: geographic ? 'Latitude' : 'X coordinate', yCoordinate: geographic ? 'Longitude' : 'Y coordinate',
+    }
     const groups = new Map<string, [string, unknown][]>()
     for (const [key, value] of Object.entries(data)) {
-        if (value == null || value === '') continue
+        if (value == null || value === '' || pairedIds.has(key)) continue
         const title = propertyGroups.find(group => group.matches.test(key))?.title ?? 'Other properties'
         const entries = groups.get(title) ?? []
         entries.push([key, value])
@@ -51,28 +59,50 @@ function CatalogProperties({ data }: { data: Detail }) {
         {[...propertyGroups.map(group => group.title), 'Other properties'].map(title => {
             const entries = groups.get(title)
             if (!entries) return null
-            return <Paper key={title} component="section" variant="outlined" sx={{ px: 1.5, py: 1.25, borderRadius: 2 }}>
-                <Typography component="h3" variant="subtitle2" sx={{ pb: 0.75, borderBottom: 1, borderColor: 'divider' }}>
-                    {title}
-                </Typography>
-                <Box component="dl" sx={{ m: 0, mt: 1, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 1, overflowWrap: 'anywhere' }}>
+            if (title === 'Location') {
+                const rank = (key: string) => key === 'xCoordinate' ? 0 : key === 'yCoordinate' ? 1 : 2
+                entries.sort(([a], [b]) => rank(a) - rank(b))
+            }
+            return <Sheet key={title} component="details" open={title === 'Identification' || title === 'Location'}
+                variant="outlined" sx={{ px: 1.5, borderRadius: 'md', bgcolor: 'background.level1',
+                    '&[open] > summary svg': { transform: 'rotate(180deg)' },
+                    '@media (prefers-reduced-motion: no-preference)': {
+                        '& > summary svg': { transition: 'transform 200ms ease' },
+                        '@supports (interpolate-size: allow-keywords) and selector(::details-content)': {
+                            '&::details-content': {
+                                interpolateSize: 'allow-keywords', blockSize: 0, overflow: 'clip', opacity: 0,
+                                transition: 'block-size 220ms ease, opacity 180ms ease, content-visibility 220ms allow-discrete',
+                            },
+                            '&[open]::details-content': { blockSize: 'auto', opacity: 1 },
+                        },
+                    } }}>
+                <Box component="summary" sx={{ cursor: 'pointer', py: 1.25, display: 'flex', justifyContent: 'space-between',
+                    alignItems: 'center', '&::-webkit-details-marker': { display: 'none' } }}>
+                    <JoyTypography component="span" level="title-sm">{title}</JoyTypography><ChevronDown size={16} aria-hidden />
+                </Box>
+                <Box component="dl" sx={{ m: 0, pb: 1.5, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 1, overflowWrap: 'anywhere' }}>
                     {entries.map(([key, value]) => {
-                        const label = key.replace(/([a-z0-9])([A-Z])|([A-Z])([A-Z][a-z])/g, '$1$3 $2$4')
+                        const label = labels[key] ?? key.replace(/([a-z0-9])([A-Z])|([A-Z])([A-Z][a-z])/g, '$1$3 $2$4')
+                            .replace(/\b(uwi|crs|id|tvd|uid|tz)\b/gi, word => word.toUpperCase())
                         const Icon = detailIcon(key, value)
                         return <Box key={key}>
-                            <Typography component="dt" variant="body2" color="text.secondary"
+                            <JoyTypography component="dt" level="body-sm"
                                 sx={{ display: 'flex', alignItems: 'baseline', gap: 1, textTransform: 'capitalize',
                                     '& svg': { flexShrink: 0, alignSelf: 'flex-start', mt: '3px' } }}>
                                 <Icon size={16} aria-hidden="true" focusable="false" />
                                 <span>{label}</span>
-                            </Typography>
-                            <Typography component="dd" variant="body2" sx={{ m: 0, pl: '24px' }}>
-                                {typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value)}
-                            </Typography>
+                            </JoyTypography>
+                            <JoyTypography component="dd" level="title-sm" sx={{ m: 0, pl: '24px' }}>
+                                {key === 'offshoreInd' && typeof value === 'boolean' ? (value ? 'Offshore' : 'Onshore')
+                                    : typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value)}
+                                {data[referenceIds[key]] != null && <JoyTypography component="span" level="body-xs" sx={{ display: 'block' }}>
+                                    {key === 'crsName' ? 'CRS ID' : key === 'wellClass' ? 'Class ID' : 'Profile ID'} {String(data[referenceIds[key]])}
+                                </JoyTypography>}
+                            </JoyTypography>
                         </Box>
                     })}
                 </Box>
-            </Paper>
+            </Sheet>
         })}
     </Stack>
 }
@@ -422,22 +452,30 @@ export default function DataCatalog() {
                 borderRadius: { xs: 0, sm: 'md' }, overflow: 'hidden', boxShadow: 'lg' }}>
             <Box sx={{ position: 'relative', px: 3, py: 2, pr: 7, borderBottom: 1, borderColor: 'divider' }}>
                 <DialogTitle>{detail.name}</DialogTitle>
-                <Typography variant="body2" color="text.secondary">{detail.dataset}</Typography>
+                <Stack direction="row" sx={{ gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <JoyTypography level="body-sm">{detail.dataset}</JoyTypography>
+                    {!!(currentDetail?.data?.uwi ?? currentDetail?.data?.wellboreUwi) && <JoyTypography level="body-sm">
+                        UWI {String(currentDetail?.data?.uwi ?? currentDetail?.data?.wellboreUwi)}
+                    </JoyTypography>}
+                    {typeof currentDetail?.data?.isActive === 'boolean' && <JoyChip size="sm" color={currentDetail.data.isActive ? 'success' : 'neutral'}>
+                        {currentDetail.data.isActive ? 'Active' : 'Inactive'}
+                    </JoyChip>}
+                </Stack>
                 <ModalClose aria-label="Close catalog details" onClick={() => setDrawerOpen(false)} />
             </Box>
-            <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: { xs: 2, sm: 3 }, py: 2 }}>
+            <Box key={detailKey} sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: { xs: 2, sm: 3 }, py: 2 }}>
                 {!currentDetail && <FormLoading label="Loading record details…" />}
                 {currentDetail?.error && <Alert severity="error">{currentDetail.error}</Alert>}
-                {currentDetail?.data && <CatalogProperties data={currentDetail.data} />}
                 {currentDetail && !currentDetail.error && <>
                     <Typography variant="subtitle2" component="h3">Related records</Typography>
                     {!currentDetail.related.length && <Typography variant="body2" color="text.secondary">No related catalog records.</Typography>}
                     <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
-                        maxWidth: 520, gap: 1, mt: 1 }}>
+                        maxWidth: 520, gap: 1, mt: 1, mb: 2 }}>
                         {currentDetail.related.map(entry =>
                             <RelatedRecordCard key={catalogKey(entry)} entry={entry} onOpen={() => openDetail(entry)} />)}
                     </Box>
                 </>}
+                {currentDetail?.data && <CatalogProperties data={currentDetail.data} />}
             </Box>
             <Stack direction="row" sx={{ justifyContent: 'flex-end', p: 2, borderTop: 1, borderColor: 'divider' }}>
                 <Button variant="outlined" color="inherit" onClick={() => setDrawerOpen(false)}>Close</Button>

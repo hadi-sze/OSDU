@@ -18,6 +18,7 @@ const OrganizationUnitRecords = dynamic(() => import('@/features/organizations/o
 const PoolRecords = dynamic(() => import('@/features/subsurface/pools'), { loading: () => <FormLoading /> })
 const EquipmentRecords = dynamic(() => import('@/features/facilities/equipment'), { loading: () => <FormLoading /> })
 const FieldTypeRecords = dynamic(() => import('@/features/subsurface/field-types'), { loading: () => <FormLoading /> })
+const Formations = dynamic(() => import('@/features/subsurface/formations'), { loading: () => <FormLoading /> })
 const Fields = dynamic(() => import('@/features/subsurface/fields'), { loading: () => <FormLoading /> })
 const Wells = dynamic(() => import('@/features/wells/wells'), { loading: () => <FormLoading /> })
 const Wellbores = dynamic(() => import('@/features/wells/wellbores'), { loading: () => <FormLoading /> })
@@ -63,6 +64,7 @@ const masterDataPages: Record<string, React.ComponentType> = {
   "Equipment": EquipmentRecords,
   "Reference \u00b7 Field Type": FieldTypeRecords,
   "Field": Fields,
+  "Formation": Formations,
   "Well": Wells,
   "Wellbore": Wellbores,
   "Reference \u00b7 Org Unit Type": OrgUnitTypes,
@@ -100,7 +102,7 @@ export default function Dashboard() {
   async function save() { try { const input = { name: name.trim(), description: description.trim() || null }; if (editing) await update({ id: editing.id, ...input }).unwrap(); else await create(input).unwrap(); setEditing(undefined) } catch { setFailure('Could not save. Check the API connection and try again.') } }
   const filtered = assets.filter(a => (a.name + ' ' + (a.description || '')).toLowerCase().includes(search.toLowerCase()))
   const MasterDataPage = masterDataPages[view]
-  const usesMasterDataLayout = view === 'Well' || view === 'Wellbore' || view === 'Field'
+  const usesMasterDataLayout = view === 'Well' || view === 'Wellbore' || view === 'Field' || view === 'Formation'
   return <Box sx={{ minHeight: '100vh', bgcolor: 'background.default' }}>
     <AppBar position="fixed" elevation={0} color="inherit" sx={theme => ({
       borderBottom: 1,

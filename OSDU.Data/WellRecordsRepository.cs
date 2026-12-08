@@ -17,7 +17,7 @@ public class WellRecordsRepository(OsduDbContext db)
     {
         ["field-org-units"] = typeof(FieldOrgUnit),
         ["facilities"] = typeof(Facility), ["facility-fields"] = typeof(FacilityField),
-        ["coordinate-reference-systems"] = typeof(Cartoreferencesystem), ["field-records"] = typeof(Field),
+        ["coordinate-reference-systems"] = typeof(Cartoreferencesystem), ["field-records"] = typeof(Field), ["formations"] = typeof(Formation),
         ["well-master"] = typeof(Well), ["pool-records"] = typeof(Pool), ["equipment-master"] = typeof(Equipment),
         ["org-unit-types"] = typeof(ROrgUnitType), ["field-types"] = typeof(RFieldType),
         ["pool-types"] = typeof(RPoolType), ["pool-statuses"] = typeof(RPoolStatus),
@@ -79,7 +79,7 @@ public class WellRecordsRepository(OsduDbContext db)
 
     private static readonly HashSet<string> CreateTables =
     [
-        "wellbores", "completions", "directional-surveys", "equipment", "perforations", "pools",
+        "formations", "wellbores", "completions", "directional-surveys", "equipment", "perforations", "pools",
         "production-method-history", "statuses", "tubing-tallies", "tubulars", "zones",
     ];
 
@@ -116,9 +116,9 @@ public class WellRecordsRepository(OsduDbContext db)
         {
             var reference = Reference(property);
             var type = Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType;
-            var kind = reference != null ? "lookup" : type == typeof(bool) ? "boolean" :
+            var kind = property.Name == nameof(Formation.TestBit) && entity.ClrType == typeof(Formation) ? "nullableBoolean" : reference != null ? "lookup" : type == typeof(bool) ? "boolean" :
                 type == typeof(DateTime) ? "date" : type == typeof(string) ? "text" :
-                type == typeof(int) ? "integer" : "decimal";
+                type == typeof(short) ? "smallint" : type == typeof(long) ? "bigint" : type == typeof(int) ? "integer" : "decimal";
             string? copyTo = null;
             var label = property.Name;
             if (entity.ClrType == typeof(Facility) && property.Name == nameof(Facility.REquipmentCatalogueId))
@@ -218,7 +218,9 @@ public class WellRecordsRepository(OsduDbContext db)
             }
             try
             {
-                var parsed = value.Deserialize(property.ClrType);
+                var parsed = property.ClrType == typeof(long?) && value.ValueKind == JsonValueKind.String
+                    ? long.TryParse(value.GetString(), out var integer) ? integer : throw new ValidationException($"{Label(property.Name)} must be a signed 64-bit integer.")
+                    : value.Deserialize(property.ClrType);
                 property.PropertyInfo!.SetValue(row, parsed is string text ? text.Trim() : parsed);
             }
             catch (JsonException)
