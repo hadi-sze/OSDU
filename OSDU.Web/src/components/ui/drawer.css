@@ -7,3 +7,8 @@ body{position:relative}
 .osdu-drawer-popup[data-swiping]{transition:none}
 .osdu-drawer-content{height:100%;display:flex;flex-direction:column}
 @media(prefers-reduced-motion:reduce){.osdu-drawer-overlay,.osdu-drawer-popup{transition:none}}
+.osdu-wellbore-drawer{width:min(100vw,32rem);border-left:1px solid var(--joy-palette-divider,#e4e4e7);background:var(--joy-palette-background-surface,#fff);color:var(--joy-palette-text-primary,#18181b)}
+.osdu-wellbore-drawer .wellbore-drawer-header{position:relative;padding:24px;padding-right:64px;border-bottom:1px solid var(--joy-palette-divider,#e4e4e7);flex-shrink:0}
+.osdu-wellbore-drawer .wellbore-drawer-header h2{margin:0;font-size:18px;font-weight:600;line-height:1.5;letter-spacing:-.025em}
+.osdu-wellbore-drawer .wellbore-drawer-header p{margin:6px 0 0;font-size:14px;line-height:1.5;color:var(--joy-palette-text-secondary,#71717a)}
+.osdu-wellbore-drawer .wellbore-drawer-footer{display:flex;justify-content:flex-end;gap:8px;flex-shrink:0;padding:16px 24px;border-top:1px solid var(--joy-palette-divider,#e4e4e7)}

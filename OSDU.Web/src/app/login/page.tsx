@@ -1,14 +1,13 @@
 'use client';
 
 import * as React from 'react';
-import { joyTheme } from '../theme';
+import { joyTheme } from '@/theme/theme';
 import { CssVarsProvider, useColorScheme } from '@mui/joy/styles';
 import GlobalStyles from '@mui/joy/GlobalStyles';
 import CssBaseline from '@mui/joy/CssBaseline';
 import Box from '@mui/joy/Box';
 import Button from '@mui/joy/Button';
 import Checkbox from '@mui/joy/Checkbox';
-import Divider from '@mui/joy/Divider';
 import FormControl from '@mui/joy/FormControl';
 import FormLabel from '@mui/joy/FormLabel';
 import IconButton, { IconButtonProps } from '@mui/joy/IconButton';
@@ -19,8 +18,13 @@ import Stack from '@mui/joy/Stack';
 import DarkModeRoundedIcon from '@mui/icons-material/DarkModeRounded';
 import LightModeRoundedIcon from '@mui/icons-material/LightModeRounded';
 import Image from 'next/image';
-import GoogleIcon from '@mui/icons-material/Google';
 import Alert from '@mui/joy/Alert';
+import Logo2 from './NIOC_logo.svg';
+import Logo from "./NIOC_logo.png";
+import Chip from '@mui/joy/Chip';
+import Divider from '@mui/joy/Divider';
+import back1 from './back1.jpg';
+import back2 from './back2.jpg';
 
 interface FormElements extends HTMLFormControlsCollection {
   email: HTMLInputElement;
@@ -50,7 +54,7 @@ function ColorSchemeToggle(props: IconButtonProps) {
       }}
       {...other}
     >
-      {mode === 'light' ? <DarkModeRoundedIcon /> : <LightModeRoundedIcon />}
+      {mounted && mode === 'light' ? <DarkModeRoundedIcon /> : <LightModeRoundedIcon />}
     </IconButton>
   );
 }
@@ -131,6 +135,30 @@ export default function JoySignInSideTemplate() {
               },
             }}
           >
+
+            <Stack sx={{ gap: 4, mb: 2 }} spacing={1}>
+              <center>
+                <Image src="/nioclogo.png" alt="NIOC logo" width={150} height={150} style={{ objectFit: "contain" }} />
+
+                <Stack sx={{ gap: 1 }}>
+
+                  <Typography component="h1" level="h3">
+                    National Iranian Oil Company OSDU Platform
+                  </Typography>
+                  {/* <Typography level="body-sm">
+                    Monitoring Office
+                  </Typography> */}
+
+                </Stack>
+                <Divider >
+                  <Chip sx={{ gap: 1 }}
+                  color="primary"
+                  size="lg"
+                > Monitoring Office</Chip>
+                </Divider>
+               
+              </center>
+            </Stack>
             <Stack sx={{ gap: 4, mb: 2 }}>
               <Stack sx={{ gap: 1 }}>
                 <Typography component="h1" level="h3">
@@ -143,25 +171,7 @@ export default function JoySignInSideTemplate() {
                   </Link>
                 </Typography>
               </Stack>
-              <Button
-                variant="soft"
-                color="neutral"
-                fullWidth
-                startDecorator={<GoogleIcon />}
-                onClick={() => setMessage("Google sign-in is not configured. Contact your OSDU administrator.")}
-              >
-                Continue with Google
-              </Button>
             </Stack>
-            <Divider
-              sx={(theme) => ({
-                [theme.getColorSchemeSelector('light')]: {
-                  color: { xs: '#FFF', md: 'text.tertiary' },
-                },
-              })}
-            >
-              or
-            </Divider>
             {message && <Alert role="status" color="neutral">{message}</Alert>}
             <Stack sx={{ gap: 4, mt: 2 }}>
               <form
@@ -206,7 +216,7 @@ export default function JoySignInSideTemplate() {
             </Stack>
           </Box>
           <Box component="footer" sx={{ py: 3 }}>
-            
+
             <Typography level="body-xs" sx={{ textAlign: 'center' }}>
               © OSDU {new Date().getFullYear()}
             </Typography>
@@ -229,10 +239,11 @@ export default function JoySignInSideTemplate() {
           backgroundPosition: 'center',
           backgroundRepeat: 'no-repeat',
           backgroundImage:
-            'url(https://images.unsplash.com/photo-1527181152855-fc03fc7949c8?auto=format&w=1000&dpr=2)',
+            `url("${back2.src}")`,
           [theme.getColorSchemeSelector('dark')]: {
             backgroundImage:
-              'url(https://images.unsplash.com/photo-1572072393749-3ca9c8ea0831?auto=format&w=1000&dpr=2)',
+              `url("${back1.src}")`,
+
           },
         })}
       />

@@ -129,6 +129,7 @@ public class Formation {
  public bool? TestBit { get; set; }
  public short? AttrSmallint { get; set; }
  public int? AttrInt { get; set; }
+ [System.Text.Json.Serialization.JsonNumberHandling(System.Text.Json.Serialization.JsonNumberHandling.WriteAsString | System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString)]
  public long? AttrBigint { get; set; }
 }
 
