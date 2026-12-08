@@ -3,7 +3,10 @@ import dynamic from 'next/dynamic'
 import { assetsApi } from '@/lib/store'
 import { catalogKey, filterKeys, type CatalogFilters, type CatalogIdentity, type CatalogRow } from '@/lib/catalog-types'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Accordion, AccordionDetails, AccordionSummary, Alert, Autocomplete, Box, Button, Checkbox, Chip, Drawer, FormControlLabel, LinearProgress, Paper, Stack, Tab, Tabs, Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow, TableSortLabel, TextField, Typography } from '@mui/material'
+import { Accordion, AccordionDetails, AccordionSummary, Alert, Autocomplete, Box, Button, Checkbox, Chip, FormControlLabel, LinearProgress, Paper, Stack, Tab, Tabs, Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow, TableSortLabel, TextField, Typography } from '@mui/material'
+import { DialogTitle, ModalClose, Sheet } from '@mui/joy'
+import WellRecordDrawer from '@/features/wells/well-record-drawer'
+import FormLoading from '@/components/loading-ui/form-loading'
 import { ChevronDown, Filter, Globe, Factory, Layers, Drill } from 'lucide-react'
 import { OrbitRing } from '@/components/loading-ui/orbit-ring'
 
@@ -68,6 +71,11 @@ export default function DataCatalog() {
     const [resultsShare, setResultsShare] = useState(54)
     const [columnWidths, setColumnWidths] = useState<Record<string, number>>({})
     const [detail, setDetail] = useState<CatalogIdentity>()
+    const [drawerOpen, setDrawerOpen] = useState(false)
+    function openDetail(entry: CatalogIdentity) {
+        setDetail(entry)
+        setDrawerOpen(true)
+    }
     const [detailData, setDetailData] = useState<{ key: string; data?: Detail; related: CatalogIdentity[]; error?: string }>()
     const grid = useRef<HTMLDivElement>(null)
     const mapPanel = useRef<HTMLDivElement>(null)
@@ -99,7 +107,7 @@ export default function DataCatalog() {
         setSelected(key)
         if (result.data?.rows.some(row => catalogKey(row) === key) && !mapExpanded) {
             requestAnimationFrame(() => selectedRow.current?.scrollIntoView({ block: 'nearest' }))
-        } else setDetail(point)
+        } else openDetail(point)
     }, [result.data, mapExpanded])
     const detailKey = detail ? catalogKey(detail) : ''
     useEffect(() => {
@@ -287,7 +295,7 @@ export default function DataCatalog() {
                                         {entry.name}
                                     </Button> : column.value(entry) || '—'}
                                 </TableCell>)}
-                                <TableCell><Button size="small" aria-label={'View ' + entry.name} onClick={event => { event.stopPropagation(); setDetail(entry) }}>View</Button></TableCell>
+                                <TableCell><Button size="small" aria-label={'View ' + entry.name} onClick={event => { event.stopPropagation(); openDetail(entry) }}>View</Button></TableCell>
                             </TableRow>)}
                         </TableBody>
                     </Table>
@@ -309,7 +317,7 @@ export default function DataCatalog() {
                     '@container (min-width: 740px)': { mt: 0, transform: mapOpen ? 'none' : 'translateX(24px)' },
                     '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }}>
                 {map.isError && <Alert severity="warning" action={<Button onClick={() => map.refetch()}>Retry</Button>}>Map locations unavailable.</Alert>}
-                {mapVisible ? <CatalogMap points={points} selected={selected} onSelect={showMarkerRow} onDetails={setDetail}
+                {mapVisible ? <CatalogMap points={points} selected={selected} onSelect={showMarkerRow} onDetails={openDetail}
                     expanded={mapExpanded} onExpand={() => setMapExpanded(expanded => !expanded)}
                     status={map.isFetching ? 'Updating map locations…' : map.data ?
                         `${map.data.mapped} of ${map.data.total} records have locations.` +
@@ -319,21 +327,22 @@ export default function DataCatalog() {
                 </Box>
             </Box>
         </Box>
-        <Drawer anchor="right" open={!!detail} onClose={() => setDetail(undefined)}
-            slotProps={{ paper: { sx: { width: 'min(100vw, 500px)', p: 3 } } }}>
-            <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
-                <Typography variant="h6" component="h2">{detail?.name}</Typography>
-                <Button onClick={() => setDetail(undefined)}>Close</Button>
-            </Stack>
-            <Box>
-                <Typography variant="overline">{detail?.dataset}</Typography>
-                {detail && !currentDetail && <LinearProgress aria-label="Loading record details" />}
+        {detail && <WellRecordDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} onExited={() => setDetail(undefined)}>
+            <Sheet sx={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', bgcolor: 'background.surface',
+                borderRadius: { xs: 0, sm: 'md' }, overflow: 'hidden', boxShadow: 'lg' }}>
+            <Box sx={{ position: 'relative', px: 3, py: 2, pr: 7, borderBottom: 1, borderColor: 'divider' }}>
+                <DialogTitle>{detail.name}</DialogTitle>
+                <Typography variant="body2" color="text.secondary">{detail.dataset}</Typography>
+                <ModalClose aria-label="Close catalog details" onClick={() => setDrawerOpen(false)} />
+            </Box>
+            <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: { xs: 2, sm: 3 }, py: 2 }}>
+                {!currentDetail && <FormLoading label="Loading record details…" />}
                 {currentDetail?.error && <Alert severity="error">{currentDetail.error}</Alert>}
-                {currentDetail?.data && <Box component="dl" sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1, overflowWrap: 'anywhere' }}>
+                {currentDetail?.data && <Box component="dl" sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1, overflowWrap: 'anywhere' }}>
                     {Object.entries(currentDetail.data).map(([key, value]) => {
                         if (value == null || value === '') return null
                         const label = key.replace(/([a-z0-9])([A-Z])|([A-Z])([A-Z][a-z])/g, '$1$3 $2$4')
-                        return <Box key={key} sx={{ display: 'contents' }}>
+                        return <Box key={key}>
                             <Typography component="dt" variant="body2" color="text.secondary" sx={{ textTransform: 'capitalize' }}>{label}</Typography>
                             <Typography component="dd" variant="body2" sx={{ m: 0 }}>
                                 {typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value)}
@@ -344,11 +353,15 @@ export default function DataCatalog() {
                 {currentDetail && !currentDetail.error && <>
                     <Typography variant="subtitle2" component="h3">Related records</Typography>
                     {!currentDetail.related.length && <Typography variant="body2" color="text.secondary">No related catalog records.</Typography>}
-                    {currentDetail.related.map(entry => <Box key={catalogKey(entry)}><Button onClick={() => setDetail(entry)}>
+                    {currentDetail.related.map(entry => <Box key={catalogKey(entry)}><Button onClick={() => openDetail(entry)}>
                         {entry.name} · {entry.dataset}
                     </Button></Box>)}
                 </>}
             </Box>
-        </Drawer>
+            <Stack direction="row" sx={{ justifyContent: 'flex-end', p: 2, borderTop: 1, borderColor: 'divider' }}>
+                <Button variant="outlined" color="inherit" onClick={() => setDrawerOpen(false)}>Close</Button>
+            </Stack>
+            </Sheet>
+        </WellRecordDrawer>}
     </Stack>
 }

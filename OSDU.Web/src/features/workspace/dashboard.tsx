@@ -100,7 +100,7 @@ export default function Dashboard() {
   async function save() { try { const input = { name: name.trim(), description: description.trim() || null }; if (editing) await update({ id: editing.id, ...input }).unwrap(); else await create(input).unwrap(); setEditing(undefined) } catch { setFailure('Could not save. Check the API connection and try again.') } }
   const filtered = assets.filter(a => (a.name + ' ' + (a.description || '')).toLowerCase().includes(search.toLowerCase()))
   const MasterDataPage = masterDataPages[view]
-  const isWellWorkspace = view === 'Well' || view === 'Wellbore'
+  const usesMasterDataLayout = view === 'Well' || view === 'Wellbore' || view === 'Field'
   return <Box sx={{ minHeight: '100vh', bgcolor: 'background.default' }}>
     <AppBar position="fixed" elevation={0} color="inherit" sx={theme => ({
       borderBottom: 1,
@@ -141,7 +141,7 @@ export default function Dashboard() {
       <Box sx={{ mt: 'auto', borderTop: 1, borderColor: 'divider', p: 1 }}><IconButton aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setCollapsed(!collapsed)}>{collapsed ? <MenuIcon fontSize="small" /> : <ChevronLeftIcon fontSize="small" />}</IconButton></Box>
     </Box>
     <Box component="main" sx={{ ml: { md: collapsed ? '56px' : '260px' }, transition: 'margin-left 240ms cubic-bezier(.2,0,0,1)', '@media(prefers-reduced-motion: reduce)': { transition: 'none' }, pt: '58px', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-      <Container maxWidth={view === 'Data Catalog' || isWellWorkspace ? false : 'lg'}
+      <Container maxWidth={view === 'Data Catalog' || usesMasterDataLayout ? false : 'lg'}
         sx={{ py: view === 'Data Catalog' ? 2 : { xs: 3, md: 6 }, flex: 1, minWidth: 0 }}>{logoutError && <Alert severity="error" onClose={() => setLogoutError('')}>{logoutError}</Alert>}
         {view === 'Overview' ? <>
           <Box sx={{ textAlign: 'center', mt: 1, mb: 4 }}>
@@ -160,13 +160,13 @@ export default function Dashboard() {
           </Box>
           <Paper variant="outlined" sx={{ mt: 3, p: 2.5 }}><Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}><Box><Typography variant="subtitle2">Continue with your data</Typography><Typography variant="body2" color="text.secondary">Asset changes are saved to the OSDU SQL Server database.</Typography></Box><Button startIcon={<AddIcon />} onClick={() => { navigate('Assets'); open(null) }}>Add an asset</Button></Stack></Paper>
         </> : <>
-          {isWellWorkspace ? <Breadcrumbs aria-label="Breadcrumb" separator={<NavigateNextIcon fontSize="small" />} sx={{ borderBottom: 1, borderColor: 'divider', pb: 1.25 }}>
+          {usesMasterDataLayout ? <Breadcrumbs aria-label="Breadcrumb" separator={<NavigateNextIcon fontSize="small" />} sx={{ borderBottom: 1, borderColor: 'divider', pb: 1.25 }}>
             <Button size="small" color="inherit" startIcon={<HomeIcon />} onClick={() => navigate('Overview')}>OSDU</Button>
             <Typography variant="body2" color="text.secondary">Master data</Typography>
             <Typography variant="body2" aria-current="page" sx={{ color: 'text.primary', fontWeight: 600 }}>{view}</Typography>
           </Breadcrumbs> : <Typography variant="caption" color="text.secondary">OSDU / {view === 'Assets' || view === 'Data Catalog' ? view : 'Master data / ' + (organizationId === undefined ? viewTitle : 'All Organizations / ' + viewTitle)}</Typography>}
-          {!isWellWorkspace && <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mt: 2, mb: 1 }}><Typography variant="h4" component="h1" sx={{ fontWeight: 600 }}>{viewTitle}</Typography>{view === 'Assets' && <Button variant="contained" startIcon={<AddIcon />} onClick={() => open(null)}>Add asset</Button>}</Stack>}
-          {view !== 'Data Catalog' && !isWellWorkspace && <Typography color="text.secondary" sx={{ mb: 4 }}>Manage the data behind your production operations.</Typography>}
+          {!usesMasterDataLayout && <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mt: 2, mb: 1 }}><Typography variant="h4" component="h1" sx={{ fontWeight: 600 }}>{viewTitle}</Typography>{view === 'Assets' && <Button variant="contained" startIcon={<AddIcon />} onClick={() => open(null)}>Add asset</Button>}</Stack>}
+          {view !== 'Data Catalog' && !usesMasterDataLayout && <Typography color="text.secondary" sx={{ mb: 4 }}>Manage the data behind your production operations.</Typography>}
           {view === 'Data Catalog' ? <DataCatalog /> : organizationId !== undefined ? <OrganizationView key={view} organizationId={organizationId} /> : MasterDataPage ? <MasterDataPage /> : wellRecordPages[view] ? <WellRecords key={view} title={view} table={wellRecordPages[view]} /> : view !== 'Assets' ? <Paper variant="outlined" sx={{ p: 4 }}><Chip label="Database model ready" color="primary" variant="outlined" /><Typography variant="h5" sx={{ mt: 3, mb: 1 }}>{view} master data</Typography><Typography variant="body2" color="primary" sx={{ mb: 2 }}>Table: {masterDataItems.find(item => item.label === view)?.table}</Typography><Typography color="text.secondary">The SQL Server model and table have been created. Browsing and editing this domain will be available after its backend API endpoints are added.</Typography><Button sx={{ mt: 3 }} onClick={() => setView('Assets')}>Return to assets</Button></Paper> : <>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 3 }}>{[['Loaded assets', isLoading ? '—' : assets.length], ['Data models', domains.length], ['Backend', '.NET 10']].map(([label, value]) => <Paper key={label} variant="outlined" sx={{ p: 3, flex: 1 }}><Typography color="text.secondary" variant="body2">{label}</Typography><Typography variant="h4" sx={{ mt: 1, fontWeight: 600 }}>{value}</Typography></Paper>)}</Stack>
             <Paper variant="outlined"><Stack direction="row" spacing={2} sx={{ alignItems: "center", p: 2 }}><TextField size="small" label="Search loaded assets" value={search} onChange={e => dispatch(setSearch(e.target.value))} sx={{ flex: 1, maxWidth: 400 }} /><IconButton aria-label="Refresh assets" onClick={() => refetch()} disabled={isFetching}><RefreshIcon /></IconButton></Stack>{isFetching && <LinearProgress />}{error && <Alert severity="error" sx={{ mx: 2, mb: 2 }}>Unable to load assets. Ensure the .NET API is running on port 5080.<Button onClick={() => refetch()}>Retry</Button></Alert>}
