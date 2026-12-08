@@ -3,8 +3,11 @@ import dynamic from 'next/dynamic'
 import { assetsApi } from '@/lib/store'
 import { catalogKey, filterKeys, type CatalogFilters, type CatalogIdentity, type CatalogRow } from '@/lib/catalog-types'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Accordion, AccordionDetails, AccordionSummary, Alert, Autocomplete, Box, Button, Checkbox, Chip, Drawer, FormControlLabel, LinearProgress, Paper, Stack, Tab, Tabs, Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow, TableSortLabel, TextField, Typography } from '@mui/material'
-import { ChevronDown, Filter, Globe, MapPin, Factory, Layers, Drill } from 'lucide-react'
+import { Accordion, AccordionDetails, AccordionSummary, Alert, Autocomplete, Box, Button, Checkbox, Chip, FormControlLabel, LinearProgress, Paper, Stack, Tab, Tabs, Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow, TableSortLabel, TextField, Typography } from '@mui/material'
+import { Card, CardContent, Chip as JoyChip, DialogTitle, ModalClose, Sheet, Typography as JoyTypography } from '@mui/joy'
+import WellRecordDrawer from '@/features/wells/well-record-drawer'
+import FormLoading from '@/components/loading-ui/form-loading'
+import { CalendarDays, ChevronDown, CircleCheck, Clock, Crosshair, Filter, Globe, Factory, Hash, Layers, Drill, Ruler, Tag, Text, UserRound } from 'lucide-react'
 import { OrbitRing } from '@/components/loading-ui/orbit-ring'
 
 const CatalogMap = dynamic(() => import('@/features/catalog/catalog-map'), {
@@ -22,6 +25,126 @@ const datasets = [
 ]
 const emptyFilters = { operator: '', field: '', status: '' }
 type Detail = Record<string, unknown>
+
+const propertyGroups = [
+    { title: 'Identification', matches: /^(uwi|uidref|well(id|uwi|name|aliasname)|wellbore(id|uwi|name|number)|field(id|name|abbreviation)|facility(id|name|no|shortname|longname)|parentwellbore(id|uwi))$/i },
+    { title: 'Location', matches: /coordinate|^crs|^bhcrs|^bottomhole|latitude|longitude|^offshore/i },
+    { title: 'Classification and status', matches: /class|profile|type|status|^isactive$|^isvirtual$|^faulted|function/i },
+    { title: 'Ownership and operations', matches: /owner|operator|catalogue|^plot/i },
+    { title: 'Lifecycle dates', matches: /^(?!row(?:created|changed)).*(?:date|timezone)/i },
+    { title: 'Depth and measurements', matches: /depth|elev|diameter|tvd|td$|netpay|^wateracoustic/i },
+    { title: 'Source and access', matches: /source|accesscategory|remarks?/i },
+    { title: 'Audit history', matches: /^row(?:created|changed)/i },
+]
+
+function CatalogProperties({ data }: { data: Detail }) {
+    const referenceIds: Record<string, string> = { crsName: 'crsId', wellClass: 'currentClassId', wellProfile: 'rWellProfileId' }
+    const pairedIds = new Set(Object.entries(referenceIds)
+        .filter(([name]) => data[name] != null && data[name] !== '').map(([, id]) => id))
+    const geographic = /^(wgs\s*84|epsg:\s*4326)$/i.test(String(data.crsName ?? '').trim())
+    const labels: Record<string, string> = {
+        offshoreInd: 'Environment', crsName: 'Coordinate reference system', faultedInd: 'Faulted',
+        xCoordinate: geographic ? 'Latitude' : 'X coordinate', yCoordinate: geographic ? 'Longitude' : 'Y coordinate',
+    }
+    const groups = new Map<string, [string, unknown][]>()
+    for (const [key, value] of Object.entries(data)) {
+        if (value == null || value === '' || pairedIds.has(key)) continue
+        const title = propertyGroups.find(group => group.matches.test(key))?.title ?? 'Other properties'
+        const entries = groups.get(title) ?? []
+        entries.push([key, value])
+        groups.set(title, entries)
+    }
+
+    return <Stack spacing={1.5} sx={{ mb: 2 }}>
+        {[...propertyGroups.map(group => group.title), 'Other properties'].map(title => {
+            const entries = groups.get(title)
+            if (!entries) return null
+            if (title === 'Location') {
+                const rank = (key: string) => key === 'xCoordinate' ? 0 : key === 'yCoordinate' ? 1 : 2
+                entries.sort(([a], [b]) => rank(a) - rank(b))
+            }
+            return <Sheet key={title} component="details" open={title === 'Identification' || title === 'Location'}
+                variant="outlined" sx={{ px: 1.5, borderRadius: 'md', bgcolor: 'background.level1',
+                    '&[open] > summary svg': { transform: 'rotate(180deg)' },
+                    '@media (prefers-reduced-motion: no-preference)': {
+                        '& > summary svg': { transition: 'transform 200ms ease' },
+                        '@supports (interpolate-size: allow-keywords) and selector(::details-content)': {
+                            '&::details-content': {
+                                interpolateSize: 'allow-keywords', blockSize: 0, overflow: 'clip', opacity: 0,
+                                transition: 'block-size 220ms ease, opacity 180ms ease, content-visibility 220ms allow-discrete',
+                            },
+                            '&[open]::details-content': { blockSize: 'auto', opacity: 1 },
+                        },
+                    } }}>
+                <Box component="summary" sx={{ cursor: 'pointer', py: 1.25, display: 'flex', justifyContent: 'space-between',
+                    alignItems: 'center', '&::-webkit-details-marker': { display: 'none' } }}>
+                    <JoyTypography component="span" level="title-sm">{title}</JoyTypography><ChevronDown size={16} aria-hidden />
+                </Box>
+                <Box component="dl" sx={{ m: 0, pb: 1.5, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 1, overflowWrap: 'anywhere' }}>
+                    {entries.map(([key, value]) => {
+                        const label = labels[key] ?? key.replace(/([a-z0-9])([A-Z])|([A-Z])([A-Z][a-z])/g, '$1$3 $2$4')
+                            .replace(/\b(uwi|crs|id|tvd|uid|tz)\b/gi, word => word.toUpperCase())
+                        const Icon = detailIcon(key, value)
+                        return <Box key={key}>
+                            <JoyTypography component="dt" level="body-sm"
+                                sx={{ display: 'flex', alignItems: 'baseline', gap: 1, textTransform: 'capitalize',
+                                    '& svg': { flexShrink: 0, alignSelf: 'flex-start', mt: '3px' } }}>
+                                <Icon size={16} aria-hidden="true" focusable="false" />
+                                <span>{label}</span>
+                            </JoyTypography>
+                            <JoyTypography component="dd" level="title-sm" sx={{ m: 0, pl: '24px' }}>
+                                {key === 'offshoreInd' && typeof value === 'boolean' ? (value ? 'Offshore' : 'Onshore')
+                                    : typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value)}
+                                {data[referenceIds[key]] != null && <JoyTypography component="span" level="body-xs" sx={{ display: 'block' }}>
+                                    {key === 'crsName' ? 'CRS ID' : key === 'wellClass' ? 'Class ID' : 'Profile ID'} {String(data[referenceIds[key]])}
+                                </JoyTypography>}
+                            </JoyTypography>
+                        </Box>
+                    })}
+                </Box>
+            </Sheet>
+        })}
+    </Stack>
+}
+
+function RelatedRecordCard({ entry, onOpen }: { entry: CatalogIdentity; onOpen: () => void }) {
+    const Icon = datasets.find(dataset => dataset.label === entry.dataset)?.icon ?? Layers
+    const recordType = entry.dataset === 'Fields' ? 'Field' : entry.dataset === 'Wellbores' ? 'Wellbore' : entry.dataset
+
+    return <Card component="button" type="button" onClick={onOpen} orientation="horizontal" variant="outlined"
+        sx={{ width: '100%', minWidth: 0, minHeight: 54, p: 0.75, gap: 1, alignItems: 'center',
+            borderRadius: 'sm', textAlign: 'left', cursor: 'pointer',
+            transition: 'background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease',
+            '@media (hover: hover)': {
+                '&:hover': { bgcolor: 'background.level1', borderColor: 'primary.outlinedBorder', boxShadow: 'sm', transform: 'translateY(-2px)' },
+            },
+            '&:active': { transform: 'translateY(0)' },
+            '@media (prefers-reduced-motion: reduce)': { transition: 'none', '&:hover, &:active': { transform: 'none' } },
+            '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.outlinedColor', outlineOffset: 2 } }}>
+        <Box sx={{ display: 'grid', placeItems: 'center', width: 34, height: 34, flexShrink: 0,
+            borderRadius: 'sm', color: 'primary.softColor', bgcolor: 'primary.softBg' }}>
+            <Icon size={18} aria-hidden="true" focusable="false" />
+        </Box>
+        <CardContent sx={{ justifyContent: 'center', minWidth: 0, gap: 0 }}>
+            <JoyTypography component="span" level="title-sm" sx={{ overflowWrap: 'anywhere' }}>{entry.name}</JoyTypography>
+            <JoyTypography component="span" level="body-xs">ID {entry.id}</JoyTypography>
+        </CardContent>
+        <JoyChip component="span" size="sm" variant="soft" color="primary" sx={{ flexShrink: 0 }}>{recordType}</JoyChip>
+    </Card>
+}
+
+function detailIcon(key: string, value: unknown) {
+    const field = key.toLowerCase()
+    if (/timezone|datetz/.test(field)) return Clock
+    if (/date|timestamp/.test(field)) return CalendarDays
+    if (/coordinate|latitude|longitude|^crs|^bhcrs|lon$|lat$/.test(field)) return Crosshair
+    if (/owner|operator|createdby|changedby/.test(field)) return UserRound
+    if (typeof value === 'boolean' || /status/.test(field)) return CircleCheck
+    if (/id$|uwi$|^uid|identifier|number$/.test(field)) return Hash
+    if (/depth|elev|tvd|td$|netpay/.test(field)) return Ruler
+    if (/name|class|type|category/.test(field)) return Tag
+    return typeof value === 'number' ? Hash : Text
+}
 
 function ResizeHandle({ label, value, min, max, onChange, step = 10, scale = 1 }: {
     label: string; value: number; min: number; max: number; onChange: (value: number) => void; step?: number; scale?: number
@@ -68,6 +191,11 @@ export default function DataCatalog() {
     const [resultsShare, setResultsShare] = useState(54)
     const [columnWidths, setColumnWidths] = useState<Record<string, number>>({})
     const [detail, setDetail] = useState<CatalogIdentity>()
+    const [drawerOpen, setDrawerOpen] = useState(false)
+    function openDetail(entry: CatalogIdentity) {
+        setDetail(entry)
+        setDrawerOpen(true)
+    }
     const [detailData, setDetailData] = useState<{ key: string; data?: Detail; related: CatalogIdentity[]; error?: string }>()
     const grid = useRef<HTMLDivElement>(null)
     const mapPanel = useRef<HTMLDivElement>(null)
@@ -99,7 +227,7 @@ export default function DataCatalog() {
         setSelected(key)
         if (result.data?.rows.some(row => catalogKey(row) === key) && !mapExpanded) {
             requestAnimationFrame(() => selectedRow.current?.scrollIntoView({ block: 'nearest' }))
-        } else setDetail(point)
+        } else openDetail(point)
     }, [result.data, mapExpanded])
     const detailKey = detail ? catalogKey(detail) : ''
     useEffect(() => {
@@ -287,7 +415,7 @@ export default function DataCatalog() {
                                         {entry.name}
                                     </Button> : column.value(entry) || '—'}
                                 </TableCell>)}
-                                <TableCell><Button size="small" aria-label={'View ' + entry.name} onClick={event => { event.stopPropagation(); setDetail(entry) }}>View</Button></TableCell>
+                                <TableCell><Button size="small" aria-label={'View ' + entry.name} onClick={event => { event.stopPropagation(); openDetail(entry) }}>View</Button></TableCell>
                             </TableRow>)}
                         </TableBody>
                     </Table>
@@ -308,53 +436,51 @@ export default function DataCatalog() {
                     transition: `opacity ${filterMotion}, transform ${filterMotion}`,
                     '@container (min-width: 740px)': { mt: 0, transform: mapOpen ? 'none' : 'translateX(24px)' },
                     '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }}>
-                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', p: 1.5 }}><MapPin size={17} /><Typography variant="subtitle2">Map</Typography>
-                    <Button size="small" sx={{ ml: 'auto' }} aria-expanded={mapExpanded}
-                        onClick={() => setMapExpanded(expanded => !expanded)}>{mapExpanded ? 'Restore split view' : 'Expand map'}</Button>
-                </Stack>
                 {map.isError && <Alert severity="warning" action={<Button onClick={() => map.refetch()}>Retry</Button>}>Map locations unavailable.</Alert>}
-                {mapVisible ? <CatalogMap points={points} selected={selected} onSelect={showMarkerRow} /> :
-                    <Box sx={{ height: 380 }} />}
-                <Typography variant="caption" color="text.secondary" role="status" sx={{ display: 'block', p: 1.5 }}>
-                    {map.isFetching ? 'Updating map locations…' : map.data &&
-                        `${map.data.mapped} of ${map.data.total} matching records have map locations.`}
-                    {map.data && map.data.mapped > map.data.points.length &&
-                        ` Showing the first ${map.data.points.length.toLocaleString()} markers. Narrow the filters to see more.`}
-                </Typography>
+                {mapVisible ? <CatalogMap points={points} selected={selected} onSelect={showMarkerRow} onDetails={openDetail}
+                    expanded={mapExpanded} onExpand={() => setMapExpanded(expanded => !expanded)}
+                    status={map.isFetching ? 'Updating map locations…' : map.data ?
+                        `${map.data.mapped} of ${map.data.total} records have locations.` +
+                        (map.data.mapped > map.data.points.length ? ` Showing ${map.data.points.length} markers. Narrow the filters to see more.` : '') : 'No mapped locations'} /> :
+                    <Box sx={{ height: 500 }} />}
             </Paper>
                 </Box>
             </Box>
         </Box>
-        <Drawer anchor="right" open={!!detail} onClose={() => setDetail(undefined)}
-            slotProps={{ paper: { sx: { width: 'min(100vw, 500px)', p: 3 } } }}>
-            <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
-                <Typography variant="h6" component="h2">{detail?.name}</Typography>
-                <Button onClick={() => setDetail(undefined)}>Close</Button>
-            </Stack>
-            <Box>
-                <Typography variant="overline">{detail?.dataset}</Typography>
-                {detail && !currentDetail && <LinearProgress aria-label="Loading record details" />}
+        {detail && <WellRecordDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} onExited={() => setDetail(undefined)}>
+            <Sheet sx={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', bgcolor: 'background.surface',
+                borderRadius: { xs: 0, sm: 'md' }, overflow: 'hidden', boxShadow: 'lg' }}>
+            <Box sx={{ position: 'relative', px: 3, py: 2, pr: 7, borderBottom: 1, borderColor: 'divider' }}>
+                <DialogTitle>{detail.name}</DialogTitle>
+                <Stack direction="row" sx={{ gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <JoyTypography level="body-sm">{detail.dataset}</JoyTypography>
+                    {!!(currentDetail?.data?.uwi ?? currentDetail?.data?.wellboreUwi) && <JoyTypography level="body-sm">
+                        UWI {String(currentDetail?.data?.uwi ?? currentDetail?.data?.wellboreUwi)}
+                    </JoyTypography>}
+                    {typeof currentDetail?.data?.isActive === 'boolean' && <JoyChip size="sm" color={currentDetail.data.isActive ? 'success' : 'neutral'}>
+                        {currentDetail.data.isActive ? 'Active' : 'Inactive'}
+                    </JoyChip>}
+                </Stack>
+                <ModalClose aria-label="Close catalog details" onClick={() => setDrawerOpen(false)} />
+            </Box>
+            <Box key={detailKey} sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: { xs: 2, sm: 3 }, py: 2 }}>
+                {!currentDetail && <FormLoading label="Loading record details…" />}
                 {currentDetail?.error && <Alert severity="error">{currentDetail.error}</Alert>}
-                {currentDetail?.data && <Box component="dl" sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1, overflowWrap: 'anywhere' }}>
-                    {Object.entries(currentDetail.data).map(([key, value]) => {
-                        if (value == null || value === '') return null
-                        const label = key.replace(/([a-z0-9])([A-Z])|([A-Z])([A-Z][a-z])/g, '$1$3 $2$4')
-                        return <Box key={key} sx={{ display: 'contents' }}>
-                            <Typography component="dt" variant="body2" color="text.secondary" sx={{ textTransform: 'capitalize' }}>{label}</Typography>
-                            <Typography component="dd" variant="body2" sx={{ m: 0 }}>
-                                {typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value)}
-                            </Typography>
-                        </Box>
-                    })}
-                </Box>}
                 {currentDetail && !currentDetail.error && <>
                     <Typography variant="subtitle2" component="h3">Related records</Typography>
                     {!currentDetail.related.length && <Typography variant="body2" color="text.secondary">No related catalog records.</Typography>}
-                    {currentDetail.related.map(entry => <Box key={catalogKey(entry)}><Button onClick={() => setDetail(entry)}>
-                        {entry.name} · {entry.dataset}
-                    </Button></Box>)}
+                    <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
+                        maxWidth: 520, gap: 1, mt: 1, mb: 2 }}>
+                        {currentDetail.related.map(entry =>
+                            <RelatedRecordCard key={catalogKey(entry)} entry={entry} onOpen={() => openDetail(entry)} />)}
+                    </Box>
                 </>}
+                {currentDetail?.data && <CatalogProperties data={currentDetail.data} />}
             </Box>
-        </Drawer>
+            <Stack direction="row" sx={{ justifyContent: 'flex-end', p: 2, borderTop: 1, borderColor: 'divider' }}>
+                <Button variant="outlined" color="inherit" onClick={() => setDrawerOpen(false)}>Close</Button>
+            </Stack>
+            </Sheet>
+        </WellRecordDrawer>}
     </Stack>
 }

@@ -1,111 +1,95 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
-import L from 'leaflet'
-import 'leaflet/dist/leaflet.css'
+import { useMemo, useRef, useState } from 'react'
+import { Alert, Autocomplete, Box, Button, IconButton, Paper, Stack, TextField, Tooltip, Typography } from '@mui/material'
+import { LocateFixed, MapPin, Maximize2, Minimize2, Minus, Plus, Search, Compass } from 'lucide-react'
+import 'maplibre-gl/dist/maplibre-gl.css'
+import { useCatalogMap, fitLocations, markerColor } from './use-catalog-map'
+import './catalog-map.css'
 
 import { catalogKey, type CatalogIdentity, type CatalogPoint } from '@/lib/catalog-types'
 
 const emptyPoints: CatalogPoint[] = []
 
-export default function CatalogMap({ points = emptyPoints, selected, onSelect, height, label }: {
-    height?: number; label?: string; points?: CatalogPoint[]; selected: string; onSelect: (point: CatalogIdentity) => void
+export default function CatalogMap({ points = emptyPoints, selected, onSelect, onDetails, height, label, status, expanded, onExpand }: {
+    status?: string; expanded?: boolean; onExpand?: () => void
+    onDetails?: (point: CatalogIdentity) => void; height?: number; label?: string; points?: CatalogPoint[]; selected: string; onSelect: (point: CatalogIdentity) => void
 }) {
     const container = useRef<HTMLDivElement>(null)
-    const map = useRef<L.Map | null>(null)
-    const markers = useRef<L.LayerGroup | null>(null)
+    const catalog = !!onDetails
+    const [threeD, setThreeD] = useState(true)
+    const active = points.find(point => catalogKey(point) === selected)
+    const datasets = useMemo(() => [...new Set(points.map(point => point.dataset))].sort(), [points])
+    const { map, error, retry } = useCatalogMap(container, points, active, onSelect, catalog, threeD)
 
-    const onSelectRef = useRef(onSelect)
-    useEffect(() => { onSelectRef.current = onSelect }, [onSelect])
-
-    useEffect(() => {
-        if (!container.current) return
-        const instance = L.map(container.current, { scrollWheelZoom: false }).setView([25, 0], 2)
-        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19,
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-        }).addTo(instance)
-        map.current = instance
-        markers.current = L.layerGroup().addTo(instance)
-        const observer = new ResizeObserver(() => instance.invalidateSize())
-        observer.observe(container.current)
-        return () => {
-            observer.disconnect()
-            instance.remove()
-            map.current = null
-            markers.current = null
-        }
-    }, [])
-
-    useEffect(() => {
-        const instance = map.current
-        if (instance && points.length) instance.fitBounds(points.map(({ x, y }) => [y, x] as L.LatLngTuple), {
-            padding: [25, 25], maxZoom: 12,
-        })
-    }, [points])
-
-    useEffect(() => {
-        const instance = map.current
-        const layer = markers.current
-        if (!instance || !layer) return
-        const active = points.find(point => catalogKey(point) === selected)
-        function draw() {
-            if (!instance || !layer) return
-            layer.clearLayers()
-            const buckets = new Map<string, CatalogPoint[]>()
-            for (const point of points) {
-                const pixel = instance.project([point.y, point.x])
-                const key = point === active ? 'selected' : Math.floor(pixel.x / 44) + ':' + Math.floor(pixel.y / 44)
-                const bucket = buckets.get(key)
-                if (bucket) bucket.push(point)
-                else buckets.set(key, [point])
-            }
-            for (const bucket of buckets.values()) {
-                const point = bucket[0]
-                if (bucket.length > 1) {
-                    const positions = bucket.map(({ x, y }) => [y, x] as L.LatLngTuple)
-                    const bounds = L.latLngBounds(positions)
-                    const label = document.createElement('span')
-                    label.textContent = String(bucket.length)
-                    const cluster = L.marker(bounds.getCenter(), {
-                        title: bucket.length + ' records',
-                        icon: L.divIcon({ html: label, className: 'osdu-map-cluster', iconSize: [34, 34] }),
-                    }).addTo(layer)
-                    cluster.on('click', () => {
-                        if (instance.getZoom() < 19 && !bounds.getSouthWest().equals(bounds.getNorthEast())) {
-                            instance.fitBounds(bounds, { padding: [48, 48], maxZoom: 19 })
-                            return
-                        }
-                        const list = document.createElement('div')
-                        list.style.maxHeight = '220px'
-                        list.style.overflowY = 'auto'
-                        for (const record of bucket) {
-                            const button = document.createElement('button')
-                            button.type = 'button'
-                            button.style.display = 'block'
-                            button.textContent = record.name + ' · ' + record.dataset
-                            button.onclick = () => onSelectRef.current(record)
-                            list.append(button)
-                        }
-                        cluster.bindPopup(list).openPopup()
-                    })
-                    continue
-                }
-                const label = document.createElement('span')
-                label.textContent = point.name + ' · ' + point.dataset + ' · ' + point.y.toFixed(6) + ', ' + point.x.toFixed(6)
-                const circle = L.circleMarker([point.y, point.x], {
-                    radius: point === active ? 9 : 6, color: point === active ? '#d97706' : '#1676be', fillOpacity: 0.8,
-                }).bindTooltip(label).on('click', () => onSelectRef.current(point)).addTo(layer)
-                if (point === active) circle.bringToFront().openTooltip()
-            }
-        }
-        draw()
-        if (active) instance.panTo([active.y, active.x])
-        instance.on('zoomend', draw)
-        return () => { instance.off('zoomend', draw) }
-    }, [points, selected])
-
-    return <><style>{`.osdu-map-cluster { display: grid; place-items: center; border-radius: 50%;
-        background: #1369a8; border: 2px solid white; color: white; font-weight: 700; }`}</style><div ref={container} role="region" aria-label={label ?? "OpenStreetMap catalog map"}
-        style={{ height: height ?? 'clamp(380px, calc(100dvh - 270px), 880px)', width: '100%', position: 'relative', zIndex: 0 }} /></>
+    const glass = { bgcolor: 'background.paper', backgroundImage: 'none', borderRadius: 3,
+        border: '1px solid', borderColor: 'divider', boxShadow: '0 4px 20px #0000000d' }
+    return <Box sx={{ p: catalog ? { xs: 1, sm: 1.5 } : 0 }}>
+        <Box className={catalog ? 'osdu-catalog-map' : undefined}
+            sx={{ position: 'relative', isolation: 'isolate', borderRadius: catalog ? 3 : 0, overflow: 'hidden' }}>
+            <div ref={container} role="region" aria-label={label ?? '3D OpenStreetMap catalog map'}
+                style={{ height: height ?? 'clamp(500px, calc(100dvh - 220px), 880px)', width: '100%', zIndex: 0 }} />
+            {error && <Alert severity="warning" action={<Button onClick={retry}>Retry</Button>}
+                sx={{ position: 'absolute', top: catalog ? 122 : 8, left: 10, right: 10 }}>{error}</Alert>}
+            {catalog && <>
+            <Stack spacing={1} sx={{ position: 'absolute', top: 10, left: 10, right: 10, pointerEvents: 'none' }}>
+                <Paper elevation={0} sx={{ ...glass, p: 1.25, pointerEvents: 'auto' }}>
+                    <Stack direction="row" sx={{ alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                        <Typography variant="subtitle2" component="h2" sx={{ flexGrow: 1 }}>Location map</Typography>
+                        <Stack direction="row" aria-label="Marker legend" sx={{ flexWrap: 'wrap', gap: 1 }}>
+                            {datasets.map(dataset => <Stack key={dataset} direction="row" sx={{ alignItems: 'center', gap: .5 }}>
+                                <Box component="span" sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: markerColor(dataset) }} />
+                                <Typography variant="caption">{dataset}</Typography>
+                            </Stack>)}
+                        </Stack>
+                        {onExpand && <Tooltip title={expanded ? 'Restore split view' : 'Expand map'}>
+                            <IconButton size="small" aria-label={expanded ? 'Restore split view' : 'Expand map'} aria-expanded={expanded} onClick={onExpand}>
+                                {expanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                            </IconButton>
+                        </Tooltip>}
+                    </Stack>
+                </Paper>
+                <Paper elevation={0} sx={{ ...glass, px: 1, display: 'flex', alignItems: 'center', gap: .75,
+                    width: '100%', maxWidth: 340, boxSizing: 'border-box', pointerEvents: 'auto' }}>
+                <Search size={16} aria-hidden="true" />
+                <Autocomplete size="small" options={points} value={active ?? null}
+                    sx={{ flex: 1, minWidth: 0 }} getOptionLabel={point => point.name + ' · ' + point.dataset}
+                    getOptionKey={catalogKey} isOptionEqualToValue={(a, b) => catalogKey(a) === catalogKey(b)}
+                    onChange={(_, point) => { if (point) onSelect(point) }}
+                    forcePopupIcon={false} clearIcon={null} noOptionsText="No matching locations"
+                    renderInput={params => <TextField {...params} placeholder="Find a map location"
+                        slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, 'aria-label': 'Find a map location' } }}
+                        sx={{ '& fieldset': { border: 0 }, '& .MuiInputBase-root': { pl: '0 !important' } }} />} />
+                </Paper>
+            </Stack>
+            <Stack spacing={1} sx={{ position: 'absolute', bottom: 30, left: 10, right: 10, pointerEvents: 'none' }}>
+                {active && <Paper elevation={0} sx={{ ...glass, p: 1.25, pointerEvents: 'auto', maxWidth: 360 }}>
+                    <Stack direction="row" sx={{ gap: 1, alignItems: 'center' }}>
+                        <Box sx={{ display: 'grid', placeItems: 'center', p: 1, borderRadius: 2, bgcolor: 'action.hover' }}><MapPin size={20} color={markerColor(active.dataset)} /></Box>
+                        <Box sx={{ flex: 1, minWidth: 0 }}>
+                            <Typography variant="subtitle2" sx={{ overflowWrap: 'anywhere' }}>{active.name}</Typography>
+                            <Typography variant="caption" color="text.secondary">{active.dataset}</Typography>
+                            <Typography variant="caption" sx={{ display: 'block' }}>{active.y.toFixed(6)}, {active.x.toFixed(6)}</Typography>
+                        </Box>
+                        <Button size="small" variant="outlined" onClick={() => onDetails?.(active)}>View record</Button>
+                    </Stack>
+                </Paper>}
+                <Paper elevation={0} sx={{ ...glass, px: 1.25, py: .75, display: 'flex', alignItems: 'center', gap: 1, pointerEvents: 'auto', flexWrap: 'wrap' }}>
+                    <Typography variant="caption" role="status" sx={{ flex: '1 1 130px', color: 'text.secondary' }}>
+                        {status ?? `${points.length} mapped locations · ${datasets.length} datasets`}
+                    </Typography>
+                    <Stack direction="row" spacing={.5}>
+                        <Button size="small" aria-label="Toggle 3D map" aria-pressed={threeD} onClick={() => setThreeD(value => !value)}
+                            sx={{ minWidth: 34 }}>{threeD ? '3D' : '2D'}</Button>
+                        <Tooltip title="Reset north"><IconButton size="small" aria-label="Reset north" onClick={() => map.current?.easeTo({ bearing: 0 })}><Compass size={18} /></IconButton></Tooltip>
+                        <Tooltip title="Fit all mapped locations"><span><IconButton size="small" disabled={!points.length}
+                            aria-label="Fit all mapped locations" onClick={() => { if (map.current) fitLocations(map.current, points) }}><LocateFixed size={18} /></IconButton></span></Tooltip>
+                        <IconButton size="small" aria-label="Zoom out" onClick={() => map.current?.zoomOut()}><Minus size={18} /></IconButton>
+                        <IconButton size="small" aria-label="Zoom in" onClick={() => map.current?.zoomIn()}><Plus size={18} /></IconButton>
+                    </Stack>
+                </Paper>
+            </Stack>
+            </>}
+        </Box>
+    </Box>
 }
