@@ -26,6 +26,57 @@ const datasets = [
 const emptyFilters = { operator: '', field: '', status: '' }
 type Detail = Record<string, unknown>
 
+const propertyGroups = [
+    { title: 'Identification', matches: /^(uwi|uidref|well(id|uwi|name|aliasname)|wellbore(id|uwi|name|number)|field(id|name|abbreviation)|facility(id|name|no|shortname|longname)|parentwellbore(id|uwi))$/i },
+    { title: 'Location', matches: /coordinate|^crs|^bhcrs|^bottomhole|latitude|longitude|^offshore/i },
+    { title: 'Classification and status', matches: /class|profile|type|status|^isactive$|^isvirtual$|^faulted|function/i },
+    { title: 'Ownership and operations', matches: /owner|operator|catalogue|^plot/i },
+    { title: 'Lifecycle dates', matches: /^(?!row(?:created|changed)).*(?:date|timezone)/i },
+    { title: 'Depth and measurements', matches: /depth|elev|diameter|tvd|td$|netpay|^wateracoustic/i },
+    { title: 'Source and access', matches: /source|accesscategory|remarks?/i },
+    { title: 'Audit history', matches: /^row(?:created|changed)/i },
+]
+
+function CatalogProperties({ data }: { data: Detail }) {
+    const groups = new Map<string, [string, unknown][]>()
+    for (const [key, value] of Object.entries(data)) {
+        if (value == null || value === '') continue
+        const title = propertyGroups.find(group => group.matches.test(key))?.title ?? 'Other properties'
+        const entries = groups.get(title) ?? []
+        entries.push([key, value])
+        groups.set(title, entries)
+    }
+
+    return <Stack spacing={1.5} sx={{ mb: 2 }}>
+        {[...propertyGroups.map(group => group.title), 'Other properties'].map(title => {
+            const entries = groups.get(title)
+            if (!entries) return null
+            return <Paper key={title} component="section" variant="outlined" sx={{ px: 1.5, py: 1.25, borderRadius: 2 }}>
+                <Typography component="h3" variant="subtitle2" sx={{ pb: 0.75, borderBottom: 1, borderColor: 'divider' }}>
+                    {title}
+                </Typography>
+                <Box component="dl" sx={{ m: 0, mt: 1, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 1, overflowWrap: 'anywhere' }}>
+                    {entries.map(([key, value]) => {
+                        const label = key.replace(/([a-z0-9])([A-Z])|([A-Z])([A-Z][a-z])/g, '$1$3 $2$4')
+                        const Icon = detailIcon(key, value)
+                        return <Box key={key}>
+                            <Typography component="dt" variant="body2" color="text.secondary"
+                                sx={{ display: 'flex', alignItems: 'baseline', gap: 1, textTransform: 'capitalize',
+                                    '& svg': { flexShrink: 0, alignSelf: 'flex-start', mt: '3px' } }}>
+                                <Icon size={16} aria-hidden="true" focusable="false" />
+                                <span>{label}</span>
+                            </Typography>
+                            <Typography component="dd" variant="body2" sx={{ m: 0, pl: '24px' }}>
+                                {typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value)}
+                            </Typography>
+                        </Box>
+                    })}
+                </Box>
+            </Paper>
+        })}
+    </Stack>
+}
+
 function RelatedRecordCard({ entry, onOpen }: { entry: CatalogIdentity; onOpen: () => void }) {
     const Icon = datasets.find(dataset => dataset.label === entry.dataset)?.icon ?? Layers
     const recordType = entry.dataset === 'Fields' ? 'Field' : entry.dataset === 'Wellbores' ? 'Wellbore' : entry.dataset
@@ -377,24 +428,7 @@ export default function DataCatalog() {
             <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: { xs: 2, sm: 3 }, py: 2 }}>
                 {!currentDetail && <FormLoading label="Loading record details…" />}
                 {currentDetail?.error && <Alert severity="error">{currentDetail.error}</Alert>}
-                {currentDetail?.data && <Box component="dl" sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1, overflowWrap: 'anywhere' }}>
-                    {Object.entries(currentDetail.data).map(([key, value]) => {
-                        if (value == null || value === '') return null
-                        const label = key.replace(/([a-z0-9])([A-Z])|([A-Z])([A-Z][a-z])/g, '$1$3 $2$4')
-                        const Icon = detailIcon(key, value)
-                        return <Box key={key}>
-                            <Typography component="dt" variant="body2" color="text.secondary"
-                                sx={{ display: 'flex', alignItems: 'baseline', gap: 1, textTransform: 'capitalize',
-                                    '& svg': { flexShrink: 0, alignSelf: 'flex-start', mt: '3px' } }}>
-                                <Icon size={16} aria-hidden="true" focusable="false" />
-                                <span>{label}</span>
-                            </Typography>
-                            <Typography component="dd" variant="body2" sx={{ m: 0, pl: '24px' }}>
-                                {typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value)}
-                            </Typography>
-                        </Box>
-                    })}
-                </Box>}
+                {currentDetail?.data && <CatalogProperties data={currentDetail.data} />}
                 {currentDetail && !currentDetail.error && <>
                     <Typography variant="subtitle2" component="h3">Related records</Typography>
                     {!currentDetail.related.length && <Typography variant="body2" color="text.secondary">No related catalog records.</Typography>}
