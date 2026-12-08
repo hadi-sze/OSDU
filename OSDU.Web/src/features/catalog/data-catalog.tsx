@@ -4,10 +4,10 @@ import { assetsApi } from '@/lib/store'
 import { catalogKey, filterKeys, type CatalogFilters, type CatalogIdentity, type CatalogRow } from '@/lib/catalog-types'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Accordion, AccordionDetails, AccordionSummary, Alert, Autocomplete, Box, Button, Checkbox, Chip, FormControlLabel, LinearProgress, Paper, Stack, Tab, Tabs, Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow, TableSortLabel, TextField, Typography } from '@mui/material'
-import { DialogTitle, ModalClose, Sheet } from '@mui/joy'
+import { Card, CardContent, Chip as JoyChip, DialogTitle, ModalClose, Sheet, Typography as JoyTypography } from '@mui/joy'
 import WellRecordDrawer from '@/features/wells/well-record-drawer'
 import FormLoading from '@/components/loading-ui/form-loading'
-import { ChevronDown, Filter, Globe, Factory, Layers, Drill } from 'lucide-react'
+import { CalendarDays, ChevronDown, CircleCheck, Clock, Crosshair, Filter, Globe, Factory, Hash, Layers, Drill, Ruler, Tag, Text, UserRound } from 'lucide-react'
 import { OrbitRing } from '@/components/loading-ui/orbit-ring'
 
 const CatalogMap = dynamic(() => import('@/features/catalog/catalog-map'), {
@@ -25,6 +25,45 @@ const datasets = [
 ]
 const emptyFilters = { operator: '', field: '', status: '' }
 type Detail = Record<string, unknown>
+
+function RelatedRecordCard({ entry, onOpen }: { entry: CatalogIdentity; onOpen: () => void }) {
+    const Icon = datasets.find(dataset => dataset.label === entry.dataset)?.icon ?? Layers
+    const recordType = entry.dataset === 'Fields' ? 'Field' : entry.dataset === 'Wellbores' ? 'Wellbore' : entry.dataset
+
+    return <Card component="button" type="button" onClick={onOpen} orientation="horizontal" variant="outlined"
+        sx={{ width: '100%', minWidth: 0, minHeight: 54, p: 0.75, gap: 1, alignItems: 'center',
+            borderRadius: 'sm', textAlign: 'left', cursor: 'pointer',
+            transition: 'background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease',
+            '@media (hover: hover)': {
+                '&:hover': { bgcolor: 'background.level1', borderColor: 'primary.outlinedBorder', boxShadow: 'sm', transform: 'translateY(-2px)' },
+            },
+            '&:active': { transform: 'translateY(0)' },
+            '@media (prefers-reduced-motion: reduce)': { transition: 'none', '&:hover, &:active': { transform: 'none' } },
+            '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.outlinedColor', outlineOffset: 2 } }}>
+        <Box sx={{ display: 'grid', placeItems: 'center', width: 34, height: 34, flexShrink: 0,
+            borderRadius: 'sm', color: 'primary.softColor', bgcolor: 'primary.softBg' }}>
+            <Icon size={18} aria-hidden="true" focusable="false" />
+        </Box>
+        <CardContent sx={{ justifyContent: 'center', minWidth: 0, gap: 0 }}>
+            <JoyTypography component="span" level="title-sm" sx={{ overflowWrap: 'anywhere' }}>{entry.name}</JoyTypography>
+            <JoyTypography component="span" level="body-xs">ID {entry.id}</JoyTypography>
+        </CardContent>
+        <JoyChip component="span" size="sm" variant="soft" color="primary" sx={{ flexShrink: 0 }}>{recordType}</JoyChip>
+    </Card>
+}
+
+function detailIcon(key: string, value: unknown) {
+    const field = key.toLowerCase()
+    if (/timezone|datetz/.test(field)) return Clock
+    if (/date|timestamp/.test(field)) return CalendarDays
+    if (/coordinate|latitude|longitude|^crs|^bhcrs|lon$|lat$/.test(field)) return Crosshair
+    if (/owner|operator|createdby|changedby/.test(field)) return UserRound
+    if (typeof value === 'boolean' || /status/.test(field)) return CircleCheck
+    if (/id$|uwi$|^uid|identifier|number$/.test(field)) return Hash
+    if (/depth|elev|tvd|td$|netpay/.test(field)) return Ruler
+    if (/name|class|type|category/.test(field)) return Tag
+    return typeof value === 'number' ? Hash : Text
+}
 
 function ResizeHandle({ label, value, min, max, onChange, step = 10, scale = 1 }: {
     label: string; value: number; min: number; max: number; onChange: (value: number) => void; step?: number; scale?: number
@@ -342,9 +381,15 @@ export default function DataCatalog() {
                     {Object.entries(currentDetail.data).map(([key, value]) => {
                         if (value == null || value === '') return null
                         const label = key.replace(/([a-z0-9])([A-Z])|([A-Z])([A-Z][a-z])/g, '$1$3 $2$4')
+                        const Icon = detailIcon(key, value)
                         return <Box key={key}>
-                            <Typography component="dt" variant="body2" color="text.secondary" sx={{ textTransform: 'capitalize' }}>{label}</Typography>
-                            <Typography component="dd" variant="body2" sx={{ m: 0 }}>
+                            <Typography component="dt" variant="body2" color="text.secondary"
+                                sx={{ display: 'flex', alignItems: 'baseline', gap: 1, textTransform: 'capitalize',
+                                    '& svg': { flexShrink: 0, alignSelf: 'flex-start', mt: '3px' } }}>
+                                <Icon size={16} aria-hidden="true" focusable="false" />
+                                <span>{label}</span>
+                            </Typography>
+                            <Typography component="dd" variant="body2" sx={{ m: 0, pl: '24px' }}>
                                 {typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value)}
                             </Typography>
                         </Box>
@@ -353,9 +398,11 @@ export default function DataCatalog() {
                 {currentDetail && !currentDetail.error && <>
                     <Typography variant="subtitle2" component="h3">Related records</Typography>
                     {!currentDetail.related.length && <Typography variant="body2" color="text.secondary">No related catalog records.</Typography>}
-                    {currentDetail.related.map(entry => <Box key={catalogKey(entry)}><Button onClick={() => openDetail(entry)}>
-                        {entry.name} · {entry.dataset}
-                    </Button></Box>)}
+                    <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
+                        maxWidth: 520, gap: 1, mt: 1 }}>
+                        {currentDetail.related.map(entry =>
+                            <RelatedRecordCard key={catalogKey(entry)} entry={entry} onOpen={() => openDetail(entry)} />)}
+                    </Box>
                 </>}
             </Box>
             <Stack direction="row" sx={{ justifyContent: 'flex-end', p: 2, borderTop: 1, borderColor: 'divider' }}>
